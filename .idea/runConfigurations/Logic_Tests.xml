@@ -1,12 +1,12 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Logic Tests" type="NodeJSConfigurationType" nameIsGenerated="true">
+  <configuration default="false" name="Logic Tests" type="NodeJSConfigurationType">
     <option name="NODE_INTERPRETER" value="project" />
-    <option name="NODE_OPTIONS" value="" />
+    <option name="NODE_OPTIONS" value="--test" />
     <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
     <option name="PASS_PARENT_ENVS" value="true" />
     <envs />
-    <option name="APPLICATION_JAVASCRIPT_FILE" value="" />
-    <option name="APPLICATION_PARAMETERS" value="--test tests/*.test.mjs" />
+    <option name="APPLICATION_JAVASCRIPT_FILE" value="$PROJECT_DIR$/tests/game.test.mjs" />
+    <option name="APPLICATION_PARAMETERS" value="" />
     <method v="2" />
   </configuration>
 </component>

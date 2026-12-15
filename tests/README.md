@@ -52,8 +52,9 @@ as `window.ClutchLogic`:
   actions and particles cannot shift spawns or upgrade offers.
 - `segmentPointDistance` / `segmentHitsRect` — swept bullet collision
   (no tunnelling through enemies or obstacles at low frame rates).
-- `pickAutoAimTarget` — booth/touch auto-aim skips spawn telegraphs and
-  prioritises shooters.
+- `pickAutoAimTarget` — booth/touch threat-weighted auto-aim skips spawn
+  telegraphs and prioritises shooters (distance ×0.55), while a very
+  close non-shooter still wins.
 - `accuracyPercent` — piercing hits never display above 100%.
 - `dailySeed` / `localDateString` — impossible dates rejected, local
   calendar day (not UTC) for the daily challenge and leaderboard.

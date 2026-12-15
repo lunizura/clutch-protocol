@@ -14,6 +14,7 @@ dist/
 .env
 .env.*
 
-# NOTE: .idea/, .junie/ and .air/ are deliberately NOT ignored.
-# The Cloud9 x JetBrains hackathon encourages committing them as
-# evidence of JetBrains tool use.
+# NOTE: .idea/ and .junie/ are deliberately NOT ignored: they hold
+# run configurations and project guidelines prepared for the JetBrains
+# workflow, so the project opens ready to run. Their presence alone is
+# not evidence that those tools were used day to day.

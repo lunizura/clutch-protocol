@@ -18,8 +18,8 @@ faster spawns, stronger per-wave speed/damage scaling with a gentle
 first two waves, faster/tougher contact enemies, earlier second tank,
 shooter bullets 15 dmg at 315 px/s, player speed 278 and dash cooldown
 1.35 s, post-hit invulnerability 0.7 s, booth/touch auto-aim now
-threat-weighted (shooters first) with 0.9 target lead and spawn
-telegraphs skipped, and buffs to the dead upgrades (pierce +8% damage,
+threat-weighted (a shooter's distance counts ×0.55, other enemies at
+face value) with 0.9 target lead and spawn telegraphs skipped, and buffs to the dead upgrades (pierce +8% damage,
 servo legs +15 HP, crit 22%, regen 1.9 HP/s, rail coils +18% damage,
 repair 70, hull +30/+50). RNG is split into wave/upgrade/combat/FX
 streams, mirrored in the sim, so spawns and offers are seed-identical
@@ -42,8 +42,13 @@ higher waves for keyboard play. Bots kite near-optimally, so human
 clutch rates will be lower than these numbers; a human playtest is
 still needed before calling difficulty final.
 
-Everything below is the 13 December pass, kept as history. Its
-constants and conclusions are superseded by the section above.
+<details>
+<summary><strong>13 December 2026 pass (superseded — history only).</strong>
+Its constants, auto-aim description (nearest target, no/partial lead)
+and conclusions are superseded by the 15 December section above; do
+not read numbers below as describing the current build. Kept collapsed
+so the tuning trail stays auditable without competing with the current
+results. Click to expand.</summary>
 
 ---
 
@@ -333,3 +338,5 @@ If the booth demo is the priority and keyboard tension is secondary,
 ship only (1) + (2) + (5): booth gets markedly better, nothing gets
 harder for walk-up players. The full package (1)–(4) is the
 "repeat-play score chase" version.
+
+</details>

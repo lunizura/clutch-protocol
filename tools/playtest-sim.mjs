@@ -261,7 +261,7 @@ const POLICIES = {
   booth: {
     label: 'Booth mouse-only (auto-aim, cursor steering)',
     reaction: 0.25,        // cursor re-aim interval; cursor also speed-capped
-    aimSigma: 0,           // game auto-aims (threat-weighted, 0.8 lead)
+    aimSigma: 0,           // game auto-aims (threat-weighted, 0.9 lead)
     lead: 0, staleAim: false,
     fireRange: Infinity,   // visitor holds click
     losCheck: false,
@@ -735,7 +735,7 @@ function simulateRound(game, policyName, seed, opts) {
     let target = (bot.targetRef && !bot.targetRef.dead) ? bot.targetRef : null;
     if (policyName === 'booth') {
       // Game auto-aim: imported pickAutoAimTarget (threat-weighted,
-      // skips spawn telegraphs) with 0.8 partial lead;
+      // skips spawn telegraphs) with 0.9 partial lead;
       // --set boothLead=0 reproduces the pre-tuning game.
       target = Logic.pickAutoAimTarget(enemies, p.x, p.y);
       if (target) {

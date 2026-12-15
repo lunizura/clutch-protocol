@@ -24,6 +24,15 @@ the exact same challenge to argue about.
 > blue/white look is an original design merely inspired by esports booth
 > aesthetics.
 
+![CLUTCH PROTOCOL gameplay: booth mode, wave 1, auto-aim lock-on ring on a chaser](docs/screenshot-game.png)
+
+*Gameplay screenshot from the 13 December 2026 build, earlier than the
+current tuning and help wording; the arena and HUD are representative,
+but treat the text above as the description of the current build. The
+menu screenshot in [`docs/`](docs/) is from that same earlier build and
+its on-screen help predates the threat-weighted auto-aim wording — it
+is kept for reference, not embedded here for that reason.*
+
 ---
 
 ## How to play
@@ -56,7 +65,7 @@ banks a bonus of 10 × remaining HP + 250 × waves reached.
 | Action | Mouse + keyboard | Booth (mouse only) | Keyboard only | Touch (mobile) |
 |---|---|---|---|---|
 | Move | `W` `A` `S` `D` (or arrow keys) | Move the mouse — the ship steers toward your cursor | `W` `A` `S` `D` | Left virtual joystick |
-| Aim | Mouse pointer | Automatic — locks onto the biggest threat (gold ring) | Arrow keys (8-way aim) | Automatic — biggest threat, same as booth |
+| Aim | Mouse pointer | Automatic — threat-weighted, shooters prioritised (gold ring) | Arrow keys (8-way aim) | Automatic — threat-weighted, same as booth |
 | Fire | Left mouse button (hold), or `J` | Hold left mouse button | `Space` or `J` (hold) | Hold FIRE button |
 | Dash / dodge | `Shift` or right mouse button | Double-click (or right-click) | `Shift` | DASH button |
 | Choose upgrade | Click a card, or `1` / `2` / `3` | Click a card | `1` / `2` / `3`, or `←` `→` + `Enter` | Tap a card |
@@ -69,8 +78,8 @@ banks a bonus of 10 × remaining HP + 250 × waves reached.
 it with `B` or the **Booth / mouse-only** button and the entire loop —
 menu, briefing, steering, firing, dashing, upgrade picks, pause, restart —
 works with nothing but a mouse. The ship eases toward your cursor (with a
-deadzone so it settles instead of jittering), aim locks onto the nearest
-enemy, and a full session (briefing + 90-second round + score screen)
+deadzone so it settles instead of jittering), aim is threat-weighted
+(shooters prioritised — see Accessibility), and a full session (briefing + 90-second round + score screen)
 stays well under three minutes, then resets cleanly for the next player.
 
 Keyboard-only play is equally first-class (`K` toggles it): menus,
@@ -93,7 +102,8 @@ designed for phones and booth tablets alike.
 - **Local leaderboard** — best scores persist on the device (no account, no
   server, works offline at a booth).
 - **Booth / mouse-only mode** — one-click quick start, cursor steering,
-  auto-aim lock-on with partial target lead, hold-to-fire, double-click
+  threat-weighted auto-aim lock-on (shooters prioritised, partial
+  target lead), hold-to-fire, double-click
   dash; the whole loop needs no keyboard. An idle booth resets itself
   (upgrade auto-pick, game-over returns to menu) for the next player.
 - **Game juice** — screen shake, hit flashes, particles, hit-stop
@@ -101,7 +111,8 @@ designed for phones and booth tablets alike.
   files), all calmed by the reduced-motion toggle.
 - **Accessibility options** — see below.
 - **Mobile touch support** — virtual joystick to move, hold FIRE and
-  the ship auto-aims the biggest threat (same targeting as booth mode);
+  the ship auto-aims threat-weighted, shooters prioritised (same
+  targeting as booth mode);
   DASH button for dodging. There is no separate touch aim stick.
 - **Zero install** — one HTML file. Double-click it, or open the hosted
   version. No build step, no dependencies, no tracking.
@@ -118,8 +129,13 @@ feature, not a patch:
 - **Colourblind palette toggle** — and even without it, enemies differ by
   shape (triangle / diamond / pentagon / hexagon) as well as colour,
   never colour alone.
-- **Auto-aim** in booth and touch modes, so first-time players can focus
-  on positioning and combos while veterans chase the daily seed.
+- **Threat-weighted auto-aim** in booth and touch modes, so first-time
+  players can focus on positioning and combos while veterans chase the
+  daily seed. Exactly as implemented: spawn-telegraphing enemies are
+  skipped, a shooter's distance counts ×0.55 (so shooters are
+  prioritised over somewhat nearer enemies, but a very close chaser
+  still wins), other enemies count at face value, and the aim leads
+  the target by 0.9 × bullet travel time.
 - **Readable text** — large type, clear contrast, no information conveyed by
   sound alone; mute is always one key away.
 - **No time pressure in menus** — upgrade choices wait for you (booth
@@ -150,7 +166,8 @@ feature, not a patch:
   and a boot regression test that fails if DOM init throws), no
   dependencies. Balance is bot-simulated headlessly:
   `node tools/playtest-sim.mjs --runs 200` (see
-  [`docs/BALANCE.md`](docs/BALANCE.md)). Screenshots live in
+  [`docs/BALANCE.md`](docs/BALANCE.md)). Screenshots (13 December 2026
+  build, see the caption under the gameplay shot above) live in
   [`docs/`](docs/).
 - Designed and built with AI assistance, directed and playtested by a human.
 - **JetBrains project files**: `.idea/runConfigurations/` (logic tests,

@@ -215,9 +215,9 @@
               <li><kbd>Shift</kbd> or right-click — dash (brief invulnerability)</li>
               <li><kbd>P</kbd> / <kbd>Esc</kbd> pause · <kbd>M</kbd> mute · <kbd>K</kbd> keyboard-only aim</li>
               <li>Keyboard-only: <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> aim, <kbd>Space</kbd> / <kbd>J</kbd> fire</li>
-              <li>Touch: left joystick to move, hold <strong>FIRE</strong> (auto-aims the biggest threat)</li>
+              <li>Touch: left joystick to move, hold <strong>FIRE</strong> (threat-weighted auto-aim, shooters prioritised)</li>
               <li><strong>Booth / mouse-only</strong> <kbd>B</kbd> — ship follows your cursor,
-                  auto-aims the nearest enemy; <strong>hold click</strong> to fire,
+                  threat-weighted auto-aim (shooters prioritised); <strong>hold click</strong> to fire,
                   <strong>double-click</strong> to dash. No keyboard needed at all.</li>
             </ul>
             <div class="field">
@@ -257,7 +257,8 @@
               <li><strong>Dash</strong> <kbd>Shift</kbd> through danger — you are briefly invulnerable</li>
               <li><strong>Pause</strong> <kbd>P</kbd> / <kbd>Esc</kbd> — or the Pause button below the arena</li>
               <li><strong>Booth mode</strong> (<kbd>B</kbd>, mouse only): move the mouse to steer,
-                  hold click to fire — aiming is automatic — double-click to dash</li>
+                  hold click to fire — aiming is automatic and threat-weighted
+                  (shooters prioritised) — double-click to dash</li>
             </ul>
           </div>
           <div>
@@ -438,10 +439,11 @@ function segmentHitsRect(x1, y1, x2, y2, r) {
 }
 
 /**
- * Booth/touch auto-aim target: nearest *hittable* enemy (spawn-telegraph
- * enemies are skipped — aiming at something bullets pass through wastes
- * the volley), with shooters weighted as closer than they are because
- * their bullets are the main threat to a mouse-only player.
+ * Booth/touch auto-aim target, threat-weighted: the nearest *hittable*
+ * enemy (spawn-telegraph enemies are skipped — aiming at something
+ * bullets pass through wastes the volley), with a shooter's distance
+ * counted x0.55 because shooter bullets are the main threat to a
+ * mouse-only player. A very close non-shooter still wins.
  */
 function pickAutoAimTarget(enemies, px, py) {
   var best = null, bestScore = Infinity;
