@@ -1,0 +1,19 @@
+# OS / editor junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+*.swp
+*.log
+
+# Dependencies / build output (the game itself has none)
+node_modules/
+dist/
+
+# Local secrets — never commit
+.env
+.env.*
+
+# NOTE: .idea/, .junie/ and .air/ are deliberately NOT ignored.
+# The Cloud9 x JetBrains hackathon encourages committing them as
+# evidence of JetBrains tool use.
