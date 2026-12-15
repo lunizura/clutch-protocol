@@ -15,8 +15,10 @@
 // ------------------------------
 // * IMPORTED from index.html at runtime (extracted <script>, run in a vm
 //   with no document, exactly like tests/game.test.mjs): mulberry32,
-//   waveConfig, scoreForKill, comboMultiplier, boothSteerVector. Wave
-//   composition/scaling, scoring and combo maths therefore cannot drift.
+//   makeRngStreams, waveConfig, scoreForKill, comboMultiplier,
+//   boothSteerVector, pickAutoAimTarget. Wave composition/scaling,
+//   scoring, combo maths, RNG stream separation and booth/touch
+//   auto-aim targeting therefore cannot drift.
 // * PARSED from index.html at runtime (regex, hard-fail if not found):
 //   arena W/H, ROUND_SECONDS, COMBO_WINDOW, ENEMY_TYPES (r/hp/speed/
 //   damage), OBSTACLES, and the player base stats in resetPlayer().
@@ -170,10 +172,11 @@ const MIRRORED = {
   wall: 26,                 // clampToArena: 26 + r .. W-26-r
   spawnEdgeInset: 44,       // spawnEnemy edge positions
   spawnMinPlayerDist: 230,  // spawnEnemy rejection sampling (10 tries)
+  spawnIn: 0.45,            // spawnEnemy telegraph: harmless + unhittable
   firstSpawnDelay: 0.35,    // nextWave: G.spawnTimer = 0.35
   enemySpeedJitter: 0.1,    // spawnEnemy: speed * (0.9 + rng*0.2)
   shooterFirstShot: [1.1, 2.3],   // spawnEnemy: shootCd = 1.1 + rng*1.2
-  shooterInterval: [1.955, 2.99], // updateEnemies: (1.7 + rng*0.9) * 1.15
+  shooterInterval: [1.705, 2.585], // updateEnemies: (1.55 + rng*0.8) * 1.1
   shooterRange: 460,              // updateEnemies: d < 460
   shooterKeepBand: [230, 300],    // updateEnemies: keep = d>300 ? 1 : d<230 ? -1 : 0
   shooterStrafe: 0.45,
@@ -181,22 +184,22 @@ const MIRRORED = {
   straferWobble: 0.55,            // sin(elapsed*3.2 + phase) * 0.55
   straferFlipRate: 0.25,          // rng() < dt*0.25 flips strafeDir
   enemySteerRate: 4.5, tankSteerRate: 2.2,  // 1-exp(-rate*dt)
-  ebulletSpeed: 340, ebulletLife: 2.4, ebulletR: 5,
-  ebulletDamage: 10,             // * waveCfg.damageScale (NOT ENEMY_TYPES.shooter.damage)
+  ebulletSpeed: 315, ebulletLife: 2.4, ebulletR: 5,
+  ebulletDamage: 15,             // * waveCfg.damageScale (NOT ENEMY_TYPES.shooter.damage)
   ebulletLead: 0.55,             // lead = clamp(d/340,0,0.8)*0.55
   ebulletSpread: 0.07,           // +/- 0.035 rad
-  contactCooldown: 0.8,          // per-enemy contactCd
+  contactCooldown: 0.6,          // per-enemy contactCd
   contactKnockback: 160,
-  hurtInvuln: 0.55,              // hurtPlayer: invuln = 0.55, combo reset
+  hurtInvuln: 0.7,              // hurtPlayer: invuln = 0.55, combo reset
   playerAccelRate: 14,           // 1-exp(-14*dt)
-  dashTime: 0.16, dashCooldown: 1.6, dashSpeedMult: 3.1,
+  dashTime: 0.16, dashCooldown: 1.35, dashSpeedMult: 3.1,
   bulletLife: 1.15, bulletR: 4,
   bulletJitter: 0.012,           // firePlayer: (rng-0.5)*0.012 rad
-  multiSpread: 0.24,             // total fan across multishot projectiles
+  multiSpread: 0.30,             // total fan across multishot projectiles
   bulletKnockback: 90, tankBulletKnockback: 14,
   knockbackDecayRate: 8,
   pickupDropChance: 0.09, tankPickupDropChance: 0.85,
-  pickupLife: 9, pickupHeal: 14, pickupScore: 25, pickupPullSpeed: 320,
+  pickupLife: 9, pickupHeal: 16, pickupScore: 25, pickupPullSpeed: 320,
   waveClearBonus: (wave) => 150 + wave * 50,
   survivalBonus: (hp, wave) => Math.round(hp) * 10 + wave * 250,
 };
@@ -207,13 +210,13 @@ const UPGRADES = [
   { id: 'damage',   ok: p => true,                    apply: p => { p.damage *= 1.3; } },
   { id: 'rate',     ok: p => p.fireRate < 16,         apply: p => { p.fireRate *= 1.22; } },
   { id: 'multi',    ok: p => p.multishot < 5,         apply: p => { p.multishot += 1; } },
-  { id: 'pierce',   ok: p => p.pierce < 4,            apply: p => { p.pierce += 1; } },
-  { id: 'speed',    ok: p => p.speed < 420,           apply: p => { p.speed *= 1.12; p.dashCdMax = Math.max(1.0, (p.dashCdMax||1.6) * 0.8); } },
-  { id: 'hull',     ok: p => true,                    apply: p => { p.maxHp += 25; p.hp = Math.min(p.maxHp, p.hp + 40); } },
-  { id: 'crit',     ok: p => p.critChance < 0.6,      apply: p => { p.critChance += 0.16; } },
-  { id: 'regen',    ok: p => p.regen < 4.5,           apply: p => { p.regen += 1.4; p.magnet += 70; } },
-  { id: 'velocity', ok: p => p.bulletSpeed < 1100,    apply: p => { p.bulletSpeed *= 1.25; p.damage *= 1.10; } },
-  { id: 'repair',   ok: p => p.hp < p.maxHp,          apply: p => { p.hp = Math.min(p.maxHp, p.hp + 60); } },
+  { id: 'pierce',   ok: p => p.pierce < 4,            apply: p => { p.pierce += 1; p.damage *= 1.08; } },
+  { id: 'speed',    ok: p => p.speed < 430,           apply: p => { p.speed *= 1.14; p.dashCdMax = Math.max(0.85, (p.dashCdMax||1.35) * 0.75); p.maxHp += 15; p.hp = Math.min(p.maxHp, p.hp + 15); } },
+  { id: 'hull',     ok: p => true,                    apply: p => { p.maxHp += 30; p.hp = Math.min(p.maxHp, p.hp + 50); } },
+  { id: 'crit',     ok: p => p.critChance < 0.7,      apply: p => { p.critChance += 0.22; } },
+  { id: 'regen',    ok: p => p.regen < 5.8,           apply: p => { p.regen += 1.9; p.magnet += 80; } },
+  { id: 'velocity', ok: p => p.bulletSpeed < 1150,    apply: p => { p.bulletSpeed *= 1.30; p.damage *= 1.18; } },
+  { id: 'repair',   ok: p => p.hp < p.maxHp,          apply: p => { p.hp = Math.min(p.maxHp, p.hp + 70); } },
 ];
 
 // ---------------------------------------------------------------------------
@@ -230,14 +233,14 @@ const POLICIES = {
     fireRange: Infinity,   // holds fire whenever anything is alive
     losCheck: false,
     fleeRadius: 240, preferredRange: null, orbit: 0.15, fleeCount: 1,
-    wallAwareness: 0.35, speedUse: 0.72, moveNoise: 0.35, quantize8Way: true,
-    dashRadius: 72, dashProb: 0.18, dashDelay: 0,
+    wallAwareness: 0.35, speedUse: 0.78, moveNoise: 0.35, quantize8Way: true,
+    dashRadius: 84, dashProb: 0.32, dashDelay: 0,
     pickupHpBelow: 0,      // never detours for repair crosses
     targetMode: 'nearest', upgradeMode: 'random',
   },
   average: {
     label: 'Average (kiting, decent aim)',
-    reaction: 0.18, aimSigma: 0.05, lead: 0.5, staleAim: false,
+    reaction: 0.18, aimSigma: 0.055, lead: 0.45, staleAim: false,
     fireRange: 640, losCheck: true,
     fleeRadius: 270, preferredRange: 255, orbit: 0.55, fleeCount: Infinity,
     wallAwareness: 0.8, speedUse: 0.95, moveNoise: 0.12, quantize8Way: true,
@@ -247,18 +250,18 @@ const POLICIES = {
   },
   skilled: {
     label: 'Skilled (optimal kiting/priority)',
-    reaction: 0.12, aimSigma: 0.012, lead: 0.65, staleAim: false,
-    fireRange: 660, losCheck: true,
+    reaction: 0.14, aimSigma: 0.045, lead: 0.5, staleAim: false,
+    fireRange: 680, losCheck: true,
     fleeRadius: 270, preferredRange: 255, orbit: 0.55, fleeCount: Infinity,
-    wallAwareness: 1.0, speedUse: 1.0, moveNoise: 0.03, quantize8Way: true,
-    dashRadius: 106, dashProb: 0.92, dashDelay: 0,
+    wallAwareness: 0.9, speedUse: 0.96, moveNoise: 0.06, quantize8Way: true,
+    dashRadius: 112, dashProb: 0.95, dashDelay: 0,
     pickupHpBelow: 60,
-    targetMode: 'priority', upgradeMode: 'best', targetStickiness: 0.45,
+    targetMode: 'threat', upgradeMode: 'best', targetStickiness: 0.5,
   },
   booth: {
     label: 'Booth mouse-only (auto-aim, cursor steering)',
     reaction: 0.25,        // cursor re-aim interval; cursor also speed-capped
-    aimSigma: 0,           // game auto-aims at nearest enemy, no lead
+    aimSigma: 0,           // game auto-aims (threat-weighted, 0.8 lead)
     lead: 0, staleAim: false,
     fireRange: Infinity,   // visitor holds click
     losCheck: false,
@@ -319,18 +322,17 @@ function segmentBlocked(game, x1, y1, x2, y2) {
 function upgradeValue(id, p, wave, timeLeft, mode) {
   const hpFrac = p.hp / p.maxHp;
   switch (id) {
-    case 'multi': // raw +100%/+50% DPS, but fan spread wastes side shots on
-      // single targets; skilled valuation discounts that, average does not.
-      return (mode === 'best' ? 82 : 88) / p.multishot;
+    case 'multi': // raw +100%/+50% DPS; fan spread wastes some side shots
+      return 88 / p.multishot;
     case 'damage': return 30;
     case 'rate': return 22;
-    case 'pierce': return wave >= 3 ? 15 : 9;        // crowds make pierce pay
-    case 'crit': return 14 / (1 + p.critChance);      // expected-DPS gain
-    case 'hull': return hpFrac < 0.55 ? 46 : 17;
-    case 'repair': return hpFrac < 0.35 ? 72 : (p.maxHp - p.hp) * 0.55;
-    case 'regen': return hpFrac < 0.7 ? 15 : 5;  // wasted while hull is full
-    case 'speed': return 10;
-    case 'velocity': return 6;                        // range already > arena sightlines
+    case 'pierce': return (wave >= 3 ? 19 : 13);     // pierce + 8% damage; crowds make it pay
+    case 'crit': return 20 / (1 + p.critChance);      // expected-DPS gain
+    case 'hull': return hpFrac < 0.55 ? 50 : 19;
+    case 'repair': return hpFrac < 0.35 ? 78 : (p.maxHp - p.hp) * 0.6;
+    case 'regen': return hpFrac < 0.8 ? 24 : 13; // 1.9 HP/s is real sustain now
+    case 'speed': return 19;                          // +14% speed, dash CD cut, +15 HP
+    case 'velocity': return 19;                       // +18% damage is the point; speed is bonus
     default: return 0;
   }
 }
@@ -343,11 +345,9 @@ function chooseUpgrade(policy, offers, p, wave, timeLeft, botRng, forceUpgrade) 
   if (mode === 'random') return offers[Math.floor(botRng() * offers.length)];
   if (mode === 'booth' && botRng() < 0.35) return offers[Math.floor(botRng() * offers.length)];
   // 'sensible' / 'best' / booth-sensible: highest heuristic value.
-  // Average additionally undervalues pierce/regen (common player blind spots).
   let best = offers[0], bestV = -Infinity;
   for (const u of offers) {
-    let v = upgradeValue(u.id, p, wave, timeLeft, mode);
-    if (mode === 'sensible' && (u.id === 'pierce' || u.id === 'regen')) v *= 0.55;
+    const v = upgradeValue(u.id, p, wave, timeLeft, mode);
     if (v > bestV) { bestV = v; best = u; }
   }
   return best;
@@ -362,7 +362,8 @@ function simulateRound(game, policyName, seed, opts) {
   const policy = POLICIES[policyName];
   const tune = opts.set;
   const dt = opts.dt;
-  const rng = Logic.mulberry32(seed);                    // game RNG (spawns, offers...)
+  const rngs = Logic.makeRngStreams(seed);               // game streams, as in index.html
+  const rng = rngs.combat;                               // combat rolls (fire/crit/drops/behaviour)
   const botRng = Logic.mulberry32((seed ^ 0x9e3779b9) >>> 0); // bot decisions/aim
 
   const base = { ...game.playerBase };
@@ -375,7 +376,7 @@ function simulateRound(game, policyName, seed, opts) {
 
   const p = {
     ...base, x: game.W * base.startX, y: game.H / 2 + base.startYOffset,
-    vx: 0, vy: 0, angle: -Math.PI / 2, fireCd: 0, dashCd: 0, dashCdMax: 1.6, dashTime: 0, invuln: 0,
+    vx: 0, vy: 0, angle: -Math.PI / 2, fireCd: 0, dashCd: 0, dashCdMax: 1.35, dashTime: 0, invuln: 0,
   };
 
   const S = {
@@ -406,8 +407,8 @@ function simulateRound(game, policyName, seed, opts) {
   function effectiveWaveConfig(w) {
     const cfg = { ...Logic.waveConfig(w) };
     if (tune.hpScalePerWave !== undefined) cfg.hpScale = 1 + (w - 1) * tune.hpScalePerWave;
-    if (tune.speedScalePerWave !== undefined) cfg.speedScale = Math.min(1.55, 1 + (w - 1) * tune.speedScalePerWave);
-    if (tune.damageScalePerWave !== undefined) cfg.damageScale = 1 + (w - 1) * tune.damageScalePerWave;
+    if (tune.speedScalePerWave !== undefined) cfg.speedScale = Math.min(1.8, 1 + Math.max(0, w - 2) * tune.speedScalePerWave);
+    if (tune.damageScalePerWave !== undefined) cfg.damageScale = 1 + Math.max(0, w - 2) * tune.damageScalePerWave;
     if (tune.spawnIntervalScale !== undefined) cfg.spawnInterval *= tune.spawnIntervalScale;
     return cfg;
   }
@@ -421,8 +422,8 @@ function simulateRound(game, policyName, seed, opts) {
       ...Array(waveCfg.shooters).fill('shooter'),
       ...Array(waveCfg.tanks).fill('tank'),
     ];
-    for (let i = spawnQueue.length - 1; i > 0; i--) {  // Fisher-Yates, seeded (as game)
-      const j = Math.floor(rng() * (i + 1));
+    for (let i = spawnQueue.length - 1; i > 0; i--) {  // Fisher-Yates, wave stream (as game)
+      const j = Math.floor(rngs.wave() * (i + 1));
       [spawnQueue[i], spawnQueue[j]] = [spawnQueue[j], spawnQueue[i]];
     }
     spawnTimer = MIRRORED.firstSpawnDelay;
@@ -434,21 +435,21 @@ function simulateRound(game, policyName, seed, opts) {
     if (tune[`${type}Hp`] !== undefined) t.hp = tune[`${type}Hp`];
     let x = game.W / 2, y = 60, tries = 0;
     do {
-      const edge = Math.floor(rng() * 4), inset = MIRRORED.spawnEdgeInset;
-      if (edge === 0) { x = 40 + rng() * (game.W - 80); y = inset; }
-      else if (edge === 1) { x = 40 + rng() * (game.W - 80); y = game.H - inset; }
-      else if (edge === 2) { x = inset; y = 40 + rng() * (game.H - 80); }
-      else { x = game.W - inset; y = 40 + rng() * (game.H - 80); }
+      const edge = Math.floor(rngs.wave() * 4), inset = MIRRORED.spawnEdgeInset;
+      if (edge === 0) { x = 40 + rngs.wave() * (game.W - 80); y = inset; }
+      else if (edge === 1) { x = 40 + rngs.wave() * (game.W - 80); y = game.H - inset; }
+      else if (edge === 2) { x = inset; y = 40 + rngs.wave() * (game.H - 80); }
+      else { x = game.W - inset; y = 40 + rngs.wave() * (game.H - 80); }
       tries++;
     } while (dist(x, y, p.x, p.y) < MIRRORED.spawnMinPlayerDist && tries < 10);
     const e = {
       id: nextId++, type, x, y, vx: 0, vy: 0, r: t.r,
       hp: Math.round(t.hp * waveCfg.hpScale),
-      speed: t.speed * waveCfg.speedScale * (1 - MIRRORED.enemySpeedJitter + rng() * 2 * MIRRORED.enemySpeedJitter),
+      speed: t.speed * waveCfg.speedScale * (1 - MIRRORED.enemySpeedJitter + rngs.wave() * 2 * MIRRORED.enemySpeedJitter),
       damage: t.damage * waveCfg.damageScale * (tune.contactDamageScale ?? 1),
-      shootCd: MIRRORED.shooterFirstShot[0] + rng() * (MIRRORED.shooterFirstShot[1] - MIRRORED.shooterFirstShot[0]),
-      strafeDir: rng() < 0.5 ? -1 : 1, phase: rng() * Math.PI * 2,
-      contactCd: 0, kx: 0, ky: 0, spawnT: elapsed,
+      shootCd: MIRRORED.shooterFirstShot[0] + rngs.wave() * (MIRRORED.shooterFirstShot[1] - MIRRORED.shooterFirstShot[0]),
+      strafeDir: rngs.wave() < 0.5 ? -1 : 1, phase: rngs.wave() * Math.PI * 2,
+      contactCd: 0, kx: 0, ky: 0, spawnT: elapsed, spawnIn: MIRRORED.spawnIn, alive: true,
     };
     e.maxHp = e.hp;
     enemies.push(e);
@@ -497,25 +498,25 @@ function simulateRound(game, policyName, seed, opts) {
 
   // --- bot brain ------------------------------------------------------------
   function pickTarget() {
-    if (!enemies.length) return null;
+    const live = enemies.filter(e => !(e.spawnIn > 0));
+    if (!live.length) return null;
     if (policy.targetMode === 'nearest') {
-      return enemies.reduce((a, e) => dist(p.x, p.y, e.x, e.y) < dist(p.x, p.y, a.x, a.y) ? e : a);
+      return live.reduce((a, e) => dist(p.x, p.y, e.x, e.y) < dist(p.x, p.y, a.x, a.y) ? e : a);
     }
     // threat/priority: shooters and fast closers first, tank last unless
     // alone or on top of the player; low-hp targets preferred (combo tempo).
     const weight = { shooter: 3.2, strafer: 1.7, chaser: 1.4, tank: 0.55 };
     let best = null, bestScore = -Infinity;
-    for (const e of enemies) {
+    for (const e of live) {
       const d = dist(p.x, p.y, e.x, e.y);
       let score = (weight[e.type] * 260) / (d + 90) + 140 / (e.hp + 30);
       if (policy.targetMode === 'priority') {
         // Score-optimal = average's tempo formula, tuned: a bit more
         // low-hp/shooter weight, finish-kill and imminent-contact bonuses,
         // tank deferred (not ignored) while others live.
-        score = 320 / (d + 60) + (e.type === 'shooter' ? 0.85 : 0) + 90 / (e.hp + 30)
+        score = 320 / (d + 60) + (e.type === 'shooter' ? 0.7 : 0) + 60 / (e.hp + 30)
           + (e.hp <= p.damage ? 0.7 : 0)                  // finish kills, keep combo
-          + (d < 130 && e.type !== 'tank' ? 1.5 : 0);     // imminent contact first
-        if (e.type === 'tank' && enemies.length > 1 && d > 170) score *= 0.9;
+          + (d < 130 && e.type !== 'tank' ? 1.2 : 0);     // imminent contact first
       } else { // average: mostly nearest, mild type awareness
         score = 320 / (d + 60) + (e.type === 'shooter' ? 0.7 : 0) + 60 / (e.hp + 30);
       }
@@ -542,8 +543,9 @@ function simulateRound(game, policyName, seed, opts) {
     const threatW = { chaser: 1, strafer: 0.9, shooter: 0.45, tank: 1.5 };
     // Novice only reacts to the single nearest threat; booth visitor
     // tracks a few; average/skilled read the whole field.
-    const fleeFrom = policy.fleeCount === Infinity ? enemies
-      : [...enemies].sort((a, b) => dist(p.x, p.y, a.x, a.y) - dist(p.x, p.y, b.x, b.y))
+    const active = enemies.filter(e => !(e.spawnIn > 0));
+    const fleeFrom = policy.fleeCount === Infinity ? active
+      : [...active].sort((a, b) => dist(p.x, p.y, a.x, a.y) - dist(p.x, p.y, b.x, b.y))
           .slice(0, policy.fleeCount);
     for (const e of fleeFrom) {
       // Skilled/average anticipate where a closer will be shortly.
@@ -583,8 +585,8 @@ function simulateRound(game, policyName, seed, opts) {
     }
     // Repair-cross detour when hurt and not about to be swarmed.
     if (policy.pickupHpBelow && p.hp < policy.pickupHpBelow && pickups.length) {
-      const nearestEnemy = enemies.length
-        ? Math.min(...enemies.map(e => dist(p.x, p.y, e.x, e.y))) : Infinity;
+      const nearestEnemy = active.length
+        ? Math.min(...active.map(e => dist(p.x, p.y, e.x, e.y))) : Infinity;
       if (nearestEnemy > 130) {
         const pk = pickups.reduce((a, q) => dist(p.x, p.y, q.x, q.y) < dist(p.x, p.y, a.x, a.y) ? q : a);
         const d = dist(p.x, p.y, pk.x, pk.y) || 1;
@@ -631,8 +633,8 @@ function simulateRound(game, policyName, seed, opts) {
     }
 
     // Dash: one probability roll per danger episode (not per tick).
-    const nearest = enemies.length
-      ? Math.min(...enemies.map(e => dist(p.x, p.y, e.x, e.y))) : Infinity;
+    const nearest = active.length
+      ? Math.min(...active.map(e => dist(p.x, p.y, e.x, e.y))) : Infinity;
     const danger = nearest < policy.dashRadius;
     if (danger && bot.dashArmed && p.dashCd <= 0 && bot.dashAt === null) {
       bot.dashArmed = false;
@@ -645,7 +647,7 @@ function simulateRound(game, policyName, seed, opts) {
     const pool = UPGRADES.filter(u => u.ok(p));
     const offers = [];
     while (offers.length < 3 && pool.length) {
-      offers.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+      offers.push(pool.splice(Math.floor(rngs.upgrade() * pool.length), 1)[0]);
     }
     while (offers.length < 3) offers.push(UPGRADES.find(u => u.id === 'repair'));
     const chosen = chooseUpgrade(policy, offers, p, S.wave, game.roundSeconds - elapsed, botRng, opts.forceUpgrade);
@@ -732,13 +734,12 @@ function simulateRound(game, policyName, seed, opts) {
     // Aim + fire.
     let target = (bot.targetRef && !bot.targetRef.dead) ? bot.targetRef : null;
     if (policyName === 'booth') {
-      // Game auto-aim: nearest enemy with 0.6 partial lead (applied 13 Dec;
-      // --set boothLead=0 reproduces the pre-tuning game).
-      target = enemies.length
-        ? enemies.reduce((a, e) => dist(p.x, p.y, e.x, e.y) < dist(p.x, p.y, a.x, a.y) ? e : a)
-        : null;
+      // Game auto-aim: imported pickAutoAimTarget (threat-weighted,
+      // skips spawn telegraphs) with 0.8 partial lead;
+      // --set boothLead=0 reproduces the pre-tuning game.
+      target = Logic.pickAutoAimTarget(enemies, p.x, p.y);
       if (target) {
-        const leadT = (tune.boothLead !== undefined ? tune.boothLead : 0.6) * dist(p.x, p.y, target.x, target.y) / p.bulletSpeed;
+        const leadT = (tune.boothLead !== undefined ? tune.boothLead : 0.9) * dist(p.x, p.y, target.x, target.y) / p.bulletSpeed;
         p.angle = Math.atan2(target.y + target.vy * leadT - p.y, target.x + target.vx * leadT - p.x);
       }
     } else if (target) {
@@ -753,11 +754,24 @@ function simulateRound(game, policyName, seed, opts) {
       bot.targetId = target ? target.id : null;
       bot.targetRef = target;
     }
+    // Line of sight is re-checked live (a human sees the obstacle now,
+    // not at the last decision tick); if the target is blocked, switch
+    // to a visible enemy instead of holding fire for a whole interval.
+    if (policy.losCheck && target && segmentBlocked(game, p.x, p.y, target.x, target.y)) {
+      const visible = enemies.filter(e => !(e.spawnIn > 0) && !e.dead
+        && !segmentBlocked(game, p.x, p.y, e.x, e.y));
+      if (visible.length) {
+        target = visible.reduce((a, e) => dist(p.x, p.y, e.x, e.y) < dist(p.x, p.y, a.x, a.y) ? e : a);
+        bot.targetRef = target; bot.targetId = target.id;
+        const leadT = policy.lead * dist(p.x, p.y, target.x, target.y) / p.bulletSpeed;
+        p.angle = Math.atan2(target.y + target.vy * leadT - p.y, target.x + target.vx * leadT - p.x);
+      }
+    }
     p.fireCd -= dt;
     const wantFire = policyName === 'booth'
-      ? enemies.length > 0
+      ? target !== null
       : target !== null && dist(p.x, p.y, target.x, target.y) <= policy.fireRange
-        && bot.losOk !== false;
+        && !(policy.losCheck && segmentBlocked(game, p.x, p.y, target.x, target.y));
     if (wantFire && p.fireCd <= 0) {
       if (target) { S.fireDistSum += dist(p.x, p.y, target.x, target.y); S.volleys++; }
       const spreadTotal = tune.multiSpread !== undefined ? tune.multiSpread : MIRRORED.multiSpread;
@@ -780,6 +794,7 @@ function simulateRound(game, policyName, seed, opts) {
     // Enemies (steering formulas mirrored from updateEnemies).
     for (const e of enemies) {
       e.contactCd = Math.max(0, e.contactCd - dt);
+      if (e.spawnIn > 0) { e.spawnIn -= dt; continue; }
       const dx = p.x - e.x, dy = p.y - e.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
       const ux = dx / d, uy = dy / d;
@@ -833,18 +848,26 @@ function simulateRound(game, policyName, seed, opts) {
     for (let i = 0; i < enemies.length; i++) {
       for (let j = i + 1; j < enemies.length; j++) {
         const a = enemies[i], b = enemies[j];
+        if (a.spawnIn > 0 || b.spawnIn > 0) continue;
         const sx = b.x - a.x, min = a.r + b.r;
         if (sx > min || sx < -min) continue;
         const sy = b.y - a.y;
         if (sy > min || sy < -min) continue;
-        const d2 = sx * sx + sy * sy;
-        if (d2 > 0.01 && d2 < min * min) {
+        let d2 = sx * sx + sy * sy;
+        if (d2 < min * min) {
+          let px = sx, py = sy;
+          if (d2 <= 0.01) {
+            const ang = ((a.id * 31 + b.id * 17) % 360) * Math.PI / 180;
+            px = Math.cos(ang); py = Math.sin(ang); d2 = 1;
+          }
           const dd = Math.sqrt(d2), push = (min - dd) / dd * 0.5;
-          a.x -= sx * push; a.y -= sy * push;
-          b.x += sx * push; b.y += sy * push;
+          a.x -= px * push; a.y -= py * push;
+          b.x += px * push; b.y += py * push;
         }
       }
     }
+
+    for (const e of enemies) { collideObstacles(e); clampArena(e); }
 
     // Player bullets.
     for (const b of bullets) {
@@ -853,7 +876,7 @@ function simulateRound(game, policyName, seed, opts) {
       if (b.life <= 0 || b.x < 20 || b.x > game.W - 20 || b.y < 20 || b.y > game.H - 20
         || pointInObstacle(b.x, b.y)) { b.dead = true; continue; }
       for (const e of enemies) {
-        if (e.dead || b.hitIds.has(e.id)) continue;
+        if (e.dead || e.spawnIn > 0 || b.hitIds.has(e.id)) continue;
         const rr = e.r + b.r;
         if (Math.abs(e.x - b.x) > rr + 24 || Math.abs(e.y - b.y) > rr + 24) continue;
         if (segPointDist(ox, oy, b.x, b.y, e.x, e.y) < rr) {

@@ -29,8 +29,9 @@ Requires a modern Node.js (18+).
 `game.test.mjs` reads `../index.html`, extracts its inline `<script>`
 contents, and evaluates them in a `vm` context with a fake
 `window`/`document` (plus `localStorage`, `requestAnimationFrame`,
-`matchMedia`, etc.) so DOM init does not crash. It then tests the pure
-logic the game exposes as `window.ClutchLogic`:
+`matchMedia`, etc.). **If DOM init throws, the suite fails** — a boot
+crash is never swallowed. It then tests the pure logic the game exposes
+as `window.ClutchLogic`:
 
 - `mulberry32` — determinism (same seed, same sequence), output range
   `[0, 1)`, different seeds diverging, rough uniformity.
@@ -46,8 +47,20 @@ logic the game exposes as `window.ClutchLogic`:
   combo.
 - `boothSteerVector` — mouse-only booth steering: deadzone, direction,
   magnitude cap, proportional ease-in, bad-input safety.
+- `waveThreat` / `qualityTier` / booth self-service timeouts.
+- `makeRngStreams` — wave/upgrade/combat/FX stream independence: player
+  actions and particles cannot shift spawns or upgrade offers.
+- `segmentPointDistance` / `segmentHitsRect` — swept bullet collision
+  (no tunnelling through enemies or obstacles at low frame rates).
+- `pickAutoAimTarget` — booth/touch auto-aim skips spawn telegraphs and
+  prioritises shooters.
+- `accuracyPercent` — piercing hits never display above 100%.
+- `dailySeed` / `localDateString` — impossible dates rejected, local
+  calendar day (not UTC) for the daily challenge and leaderboard.
+- Boot regression: evaluating `index.html` against the DOM stubs must
+  not throw.
 
-21 tests total.
+33 tests total.
 
 Assertions check behaviour rather than exact tuned values, so balance
 changes should not break the suite.

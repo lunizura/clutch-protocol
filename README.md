@@ -17,8 +17,8 @@ the exact same challenge to argue about.
 > **Honest status:** playable build, in development for the hackathon
 > (deadline 12 January 2027, 11:00 PT / 13 January 2027, 02:00 WIB).
 > Everything described below is in the current build and was checked
-> against it on 13 December 2026 (controls, scoring, accessibility
-> toggles, booth mode; 24/24 logic tests passing, balance bot-simulated
+> against it on 15 December 2026 (controls, scoring, accessibility
+> toggles, booth mode; 33/33 logic tests passing, balance bot-simulated
 > in [`docs/BALANCE.md`](docs/BALANCE.md)). No Cloud9 logos,
 > wordmarks, or trademark assets are used anywhere in this project — the
 > blue/white look is an original design merely inspired by esports booth
@@ -42,7 +42,8 @@ the exact same challenge to argue about.
    then come back tomorrow for a new one.
 5. **Climb the leaderboard.** Your best scores are saved locally and ranked,
    so a booth queue can compete on one machine and a solo player can chase
-   their own ghost.
+   their own ghost. The game-over screen shows your rank, callsign, date
+   and the board with your run highlighted.
 
 Scoring, exactly as implemented: chaser 100, strafer 150, shooter 200,
 tank 300 — each multiplied by your combo multiplier (+0.5 per 5 chain,
@@ -55,7 +56,7 @@ banks a bonus of 10 × remaining HP + 250 × waves reached.
 | Action | Mouse + keyboard | Booth (mouse only) | Keyboard only | Touch (mobile) |
 |---|---|---|---|---|
 | Move | `W` `A` `S` `D` (or arrow keys) | Move the mouse — the ship steers toward your cursor | `W` `A` `S` `D` | Left virtual joystick |
-| Aim | Mouse pointer | Automatic — locks onto the nearest enemy (gold ring) | Arrow keys (8-way aim) | Automatic — nearest enemy |
+| Aim | Mouse pointer | Automatic — locks onto the biggest threat (gold ring) | Arrow keys (8-way aim) | Automatic — biggest threat, same as booth |
 | Fire | Left mouse button (hold), or `J` | Hold left mouse button | `Space` or `J` (hold) | Hold FIRE button |
 | Dash / dodge | `Shift` or right mouse button | Double-click (or right-click) | `Shift` | DASH button |
 | Choose upgrade | Click a card, or `1` / `2` / `3` | Click a card | `1` / `2` / `3`, or `←` `→` + `Enter` | Tap a card |
@@ -99,7 +100,9 @@ designed for phones and booth tablets alike.
   slow-motion on big kills, and synthesised sound effects (no audio
   files), all calmed by the reduced-motion toggle.
 - **Accessibility options** — see below.
-- **Mobile touch support** — virtual joystick + touch aim/fire.
+- **Mobile touch support** — virtual joystick to move, hold FIRE and
+  the ship auto-aims the biggest threat (same targeting as booth mode);
+  DASH button for dodging. There is no separate touch aim stick.
 - **Zero install** — one HTML file. Double-click it, or open the hosted
   version. No build step, no dependencies, no tracking.
 
@@ -131,21 +134,31 @@ feature, not a patch:
   `<canvas>`. No frameworks, no build tools, no external assets to load.
 - **Runs from `file://`** — double-click and play, fully offline — and is
   equally at home hosted on **GitHub Pages**.
-- **Seeded RNG** drives the daily challenge so every player gets identical
-  waves for a given date.
+- **Seeded RNG streams** (wave / upgrade / combat / FX, derived from one
+  run seed) drive the daily challenge: every player gets identical
+  spawns and upgrade offers for a given date, and firing, crits or
+  particle effects can never shift them.
 - **Local storage** keeps the leaderboard (top 10, validated on load) and
   settings on-device; nothing is sent anywhere. The game makes no network
   requests and loads no external assets.
 - **Performance governor** — frame-time EMA trims particles and canvas
   DPR on weak booth hardware; arena background is prerendered, entities
   are pooled, HUD writes are cached.
-- **Tests**: `node --test tests/*.test.mjs` — 24 logic tests (seeded RNG,
-  daily seed, combo/scoring, wave escalation/threat, booth steering,
-  quality tiers), no dependencies. Balance is bot-simulated headlessly:
+- **Tests**: `node --test tests/*.test.mjs` — 33 logic tests (seeded RNG
+  streams, daily seed, combo/scoring, wave escalation/threat, booth
+  steering, swept bullet collision, auto-aim targeting, quality tiers,
+  and a boot regression test that fails if DOM init throws), no
+  dependencies. Balance is bot-simulated headlessly:
   `node tools/playtest-sim.mjs --runs 200` (see
   [`docs/BALANCE.md`](docs/BALANCE.md)). Screenshots live in
   [`docs/`](docs/).
 - Designed and built with AI assistance, directed and playtested by a human.
+- **JetBrains project files**: `.idea/runConfigurations/` (logic tests,
+  playtest sim, local server) and `.junie/guidelines.md` are committed so
+  the project opens ready to run in WebStorm / IntelliJ IDEA. Honest
+  note: these files were prepared for that workflow; claims about
+  day-to-day JetBrains tool use belong in the submission write-up only
+  where they actually happened, and nothing here fabricates them.
 
 ## Run it
 

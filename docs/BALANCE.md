@@ -1,5 +1,52 @@
 # CLUTCH PROTOCOL — balance playtest (headless bot simulation)
 
+## 15 December 2026 pass (current build)
+
+The 13 Dec build was far too easy: bot clutch (survive 90 s) rates were
+novice 92% / average 100% / skilled 100% / booth 100% (200 runs/policy),
+the skilled bot scored *below* the average bot, dashes were nearly
+unused (median 0–2), and several upgrades (regen, velocity, repair,
+speed) were near-dead picks for sensible players.
+
+This pass retuned for a real fail state while protecting booth/novice
+players, and fixed two sim-fidelity bugs found along the way (stale
+line-of-sight checks made bots hold fire for whole decision intervals;
+near-zero aim error is worse than moderate error against strafing
+targets with imperfect lead, so the skilled policy keeps a realistic
+aim sigma). Game changes: denser late waves (7/9/11/15/19/23/27…),
+faster spawns, stronger per-wave speed/damage scaling with a gentle
+first two waves, faster/tougher contact enemies, earlier second tank,
+shooter bullets 15 dmg at 315 px/s, player speed 278 and dash cooldown
+1.35 s, post-hit invulnerability 0.7 s, booth/touch auto-aim now
+threat-weighted (shooters first) with 0.9 target lead and spawn
+telegraphs skipped, and buffs to the dead upgrades (pierce +8% damage,
+servo legs +15 HP, crit 22%, regen 1.9 HP/s, rail coils +18% damage,
+repair 70, hull +30/+50). RNG is split into wave/upgrade/combat/FX
+streams, mirrored in the sim, so spawns and offers are seed-identical
+for every player.
+
+Result (`node tools/playtest-sim.mjs --runs 400 --seed 1`):
+
+| Policy | Clutch | Score median | Kills | Damage taken | Dashes |
+|---|---|---|---|---|---|
+| Novice | 10% | 9,525 | 53 | 181 | 2 |
+| Average | 67% | 41,500 | 116 | 118 | 6 |
+| Skilled | 73% | 41,970 | 115 | 98 | 9 |
+| Booth (mouse-only) | 45% | 21,775 | 83 | 159 | 1 |
+
+Skilled and booth land in the 45–75% target band, novice is lower
+(median survival 66 s, wave 5 — a first-timer still gets a full-feeling
+round), skilled out-scores average, every upgrade is picked by every
+policy (0.1–1.9 picks/run), and dashing is genuinely necessary at
+higher waves for keyboard play. Bots kite near-optimally, so human
+clutch rates will be lower than these numbers; a human playtest is
+still needed before calling difficulty final.
+
+Everything below is the 13 December pass, kept as history. Its
+constants and conclusions are superseded by the section above.
+
+---
+
 Bot-simulated balance pass over `index.html`, run 2026-12-13. The baseline
 below is the pre-tuning game; recommendations were proposals with simulated
 expected effects, reproducible via `--set` overrides.

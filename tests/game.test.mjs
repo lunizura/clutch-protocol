@@ -7,9 +7,13 @@
 // test is exposed by the game as:
 //
 //   window.ClutchLogic = {
-//     mulberry32, seedFromString, dailySeed,
-//     comboMultiplier, waveConfig, scoreForKill,
+//     mulberry32, seedFromString, dailySeed, localDateString,
+//     makeRngStreams, comboMultiplier, waveConfig, scoreForKill,
+//     boothSteerVector, waveThreat, qualityTier,
+//     segmentPointDistance, segmentHitsRect, pickAutoAimTarget,
+//     accuracyPercent, BOOTH_* timeouts,
 //   }
+// A boot throw fails the suite: DOM init must complete against the stubs.
 //
 // Run from the repo root:  node --test tests/*.test.mjs
 // (or just `node --test` for test discovery; note the directory form
@@ -46,6 +50,10 @@ function makeDummyElement() {
     },
     children: [],
     childNodes: [],
+    // The game reads el.firstElementChild at boot (HUD bars); a stub
+    // without it used to crash DOM init, and the crash was swallowed.
+    get firstElementChild() { return target.children[0] ?? makeDummyElement(); },
+    get lastElementChild() { return target.children[target.children.length - 1] ?? null; },
     // Must be genuinely null: game code loops `while (el.firstChild)
     // el.removeChild(el.firstChild)`, so a truthy stub here hangs.
     firstChild: null,
@@ -223,6 +231,7 @@ function loadClutchLogic() {
     },
   };
   sandbox.window = sandbox;
+  sandbox.localStorage = sandbox.localStorage || storage();
   sandbox.self = sandbox;
   sandbox.globalThis = sandbox;
 
@@ -231,18 +240,18 @@ function loadClutchLogic() {
   try {
     vm.runInContext(scripts.join('\n;\n'), sandbox, { filename: 'index.html<script>' });
   } catch (err) {
-    // DOM init may still trip over something the stubs do not cover.
-    // That is acceptable only if the pure logic got defined first —
-    // the assertions below are what this suite exists to check.
     evalError = err;
+  }
+  // A boot crash is a failure, full stop. This used to be swallowed when
+  // ClutchLogic happened to be defined first, which hid a real DOM-init
+  // crash (missing firstElementChild in the stub) behind a green suite.
+  if (evalError) {
+    throw new Error(`index.html script threw during boot: ${evalError.stack || evalError.message}`);
   }
 
   const logic = sandbox.ClutchLogic || (sandbox.window && sandbox.window.ClutchLogic);
   if (!logic) {
-    throw new Error(
-      'window.ClutchLogic was not defined after evaluating index.html scripts' +
-        (evalError ? ` (script evaluation threw: ${evalError.message})` : ''),
-    );
+    throw new Error('window.ClutchLogic was not defined after evaluating index.html scripts');
   }
   return logic;
 }
@@ -760,4 +769,102 @@ test('booth self-service timeouts are booth-friendly', () => {
   assert.ok(ClutchLogic.BOOTH_UPGRADE_AUTO_PICK <= 40);
   assert.ok(ClutchLogic.BOOTH_GAMEOVER_RESET >= 30);
   assert.ok(ClutchLogic.BOOTH_GAMEOVER_RESET <= 90);
+});
+
+// ---------------------------------------------------------------------------
+// Regression tests (15 Dec 2026 audit pass)
+// ---------------------------------------------------------------------------
+
+test('boot: evaluating index.html with DOM stubs does not throw', () => {
+  // loadClutchLogic() now rethrows any boot error; reaching here with a
+  // defined ClutchLogic proves DOM init completed. Re-load to be explicit.
+  const logic = loadClutchLogic();
+  assert.equal(typeof logic.makeRngStreams, 'function');
+});
+
+test('makeRngStreams: streams are independent and deterministic', () => {
+  const { makeRngStreams } = ClutchLogic;
+  const a = makeRngStreams(1234);
+  const waveFirst = [a.wave(), a.wave(), a.wave()];
+  // Burning combat/fx/upgrade rolls must not shift the wave stream:
+  // same seed => same spawns regardless of player actions or particles.
+  const b = makeRngStreams(1234);
+  for (let i = 0; i < 50; i++) { b.combat(); b.fx(); b.upgrade(); }
+  assert.deepEqual([b.wave(), b.wave(), b.wave()], waveFirst);
+  // Upgrade offers likewise survive combat/fx consumption.
+  const c = makeRngStreams(99);
+  const offers = [c.upgrade(), c.upgrade()];
+  const d = makeRngStreams(99);
+  for (let i = 0; i < 50; i++) { d.combat(); d.fx(); d.wave(); }
+  assert.deepEqual([d.upgrade(), d.upgrade()], offers);
+  // Different seeds diverge; streams differ from each other.
+  assert.notEqual(makeRngStreams(1).wave(), makeRngStreams(2).wave());
+  const e = makeRngStreams(7);
+  assert.notEqual(e.wave(), e.combat());
+});
+
+test('segmentPointDistance: swept bullet cannot tunnel', () => {
+  const { segmentPointDistance } = ClutchLogic;
+  // Bullet crosses the enemy centre between frames: endpoints are both
+  // far, the segment passes through.
+  assert.ok(segmentPointDistance(0, 0, 100, 0, 50, 0) < 0.001);
+  assert.ok(segmentPointDistance(0, 0, 100, 0, 50, 10) - 10 < 0.001);
+  // Beyond the segment end, distance is to the endpoint.
+  assert.ok(Math.abs(segmentPointDistance(0, 0, 10, 0, 30, 0) - 20) < 0.001);
+  // Degenerate segment behaves like a point.
+  assert.ok(Math.abs(segmentPointDistance(5, 5, 5, 5, 5, 9) - 4) < 0.001);
+});
+
+test('segmentHitsRect: obstacle blocking along the swept path', () => {
+  const { segmentHitsRect } = ClutchLogic;
+  const r = { x: 40, y: 40, w: 20, h: 20 };
+  assert.equal(segmentHitsRect(0, 50, 100, 50, r), true);   // through
+  assert.equal(segmentHitsRect(0, 10, 100, 10, r), false);  // above
+  assert.equal(segmentHitsRect(50, 50, 200, 50, r), true);  // starts inside
+  assert.equal(segmentHitsRect(0, 0, 39, 39, r), false);    // stops short
+  assert.equal(segmentHitsRect(50, 0, 50, 100, r), true);   // vertical through
+});
+
+test('pickAutoAimTarget: skips spawn telegraphs, prioritises shooters', () => {
+  const { pickAutoAimTarget } = ClutchLogic;
+  const telegraphing = { type: 'chaser', x: 10, y: 0, alive: true, spawnIn: 0.3 };
+  const hittable = { type: 'chaser', x: 100, y: 0, alive: true, spawnIn: 0 };
+  assert.equal(pickAutoAimTarget([telegraphing, hittable], 0, 0), hittable);
+  assert.equal(pickAutoAimTarget([telegraphing], 0, 0), null);
+  assert.equal(pickAutoAimTarget([], 0, 0), null);
+  // A shooter somewhat farther away outranks a nearer chaser.
+  const chaser = { type: 'chaser', x: 100, y: 0, alive: true, spawnIn: 0 };
+  const shooter = { type: 'shooter', x: 150, y: 0, alive: true, spawnIn: 0 };
+  assert.equal(pickAutoAimTarget([chaser, shooter], 0, 0), shooter);
+  // But a point-blank chaser still wins over a distant shooter.
+  const farShooter = { type: 'shooter', x: 400, y: 0, alive: true, spawnIn: 0 };
+  assert.equal(pickAutoAimTarget([chaser, farShooter], 0, 0), chaser);
+});
+
+test('accuracyPercent: piercing hits never display above 100%', () => {
+  const { accuracyPercent } = ClutchLogic;
+  assert.equal(accuracyPercent(150, 100), 100);
+  assert.equal(accuracyPercent(50, 100), 50);
+  assert.equal(accuracyPercent(0, 100), 0);
+  assert.equal(accuracyPercent(10, 0), null);
+});
+
+test('dailySeed rejects impossible calendar dates', () => {
+  // 2026-02-31 does not exist; it must not seed a phantom day distinct
+  // from a real one. It falls back to today, like other bad input.
+  assert.equal(dailySeed('2026-02-31'), dailySeed());
+  assert.equal(dailySeed('2026-13-01'), dailySeed());
+  assert.notEqual(dailySeed('2026-02-28'), dailySeed('2026-03-01'));
+});
+
+test('localDateString uses the local calendar day', () => {
+  const { localDateString } = ClutchLogic;
+  assert.equal(localDateString(new Date(2026, 11, 15, 23, 59)), '2026-12-15');
+  assert.equal(localDateString(new Date(2026, 0, 5, 0, 1)), '2026-01-05');
+  assert.match(localDateString(), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('booth pause reset timeout is booth-friendly', () => {
+  assert.ok(ClutchLogic.BOOTH_PAUSE_RESET >= 30);
+  assert.ok(ClutchLogic.BOOTH_PAUSE_RESET <= 120);
 });
