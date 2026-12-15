@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Playtest Sim (200 runs)" type="NodeJSConfigurationType" nameIsGenerated="true">
+    <option name="NODE_INTERPRETER" value="project" />
+    <option name="NODE_OPTIONS" value="" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="PASS_PARENT_ENVS" value="true" />
+    <envs />
+    <option name="APPLICATION_JAVASCRIPT_FILE" value="$PROJECT_DIR$/tools/playtest-sim.mjs" />
+    <option name="APPLICATION_PARAMETERS" value="--runs 200 --seed 1" />
+    <method v="2" />
+  </configuration>
+</component>
