@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="description" content="CLUTCH PROTOCOL — a 90-second top-down arena clutch simulator. Daily seeded challenge, waves, combos and upgrades in one self-contained file.">
 <title>CLUTCH PROTOCOL — 90-Second Arena Clutch Simulator</title>
 <style>
@@ -17,6 +18,7 @@
   html,body{margin:0;padding:0}
   body{
     min-height:100vh;color:var(--ink);
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     background:
       radial-gradient(1100px 520px at 50% -10%, rgba(30,123,255,.38), transparent 62%),
@@ -25,6 +27,8 @@
     padding:14px clamp(10px,3vw,34px) 26px;
   }
   button,input{font:inherit}
+  input{-webkit-user-select:text;user-select:text}
+  canvas#game{-webkit-touch-callout:none}
   button{cursor:pointer}
   button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
   .wrap{max-width:1120px;margin:0 auto}
@@ -50,7 +54,14 @@
   .hud .value.low{color:var(--danger)}
   @keyframes pulse{from{opacity:1}to{opacity:.45}}
   @media (max-width:720px){.hud{grid-template-columns:repeat(3,1fr)}}
-  @media (max-height:820px){ .card{padding:16px 22px} ul.keys{line-height:1.65} .card h3{margin-top:10px} }
+  @media (max-height:900px){
+    header{margin-bottom:6px} h1{font-size:clamp(24px,4vw,36px)}
+    .hud .cell{padding:5px 10px 6px} .hud .value{font-size:19px}
+    .card{padding:14px 20px} .card h2{font-size:24px} .card p{margin:4px 0}
+    ul.keys{line-height:1.55;font-size:13.5px} .card h3{margin:10px 0 5px}
+    .field{margin-top:8px} .field input{padding:7px 10px}
+    ol.board{line-height:1.6}
+  }
 
   /* ---------- Stage ---------- */
   .stage{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;
@@ -65,8 +76,9 @@
   @keyframes bannerIn{0%{opacity:0;transform:translateY(14px) scale(.96)}18%{opacity:1;transform:none}78%{opacity:1}100%{opacity:0}}
 
   /* ---------- Overlays ---------- */
-  .overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:16px;
-    background:rgba(4,10,28,.72);backdrop-filter:blur(3px);overflow-y:auto;z-index:5}
+  .overlay{position:absolute;inset:0;display:none;align-items:flex-start;justify-content:center;padding:14px;
+    background:rgba(4,10,28,.72);backdrop-filter:blur(3px);overflow-y:auto;overscroll-behavior:contain;z-index:5;
+    scrollbar-gutter:stable}
   .overlay.open{display:flex}
   @media (max-width:680px){
     /* small screens: overlays take the full viewport so menus/upgrades stay usable */
@@ -75,7 +87,7 @@
     ul.keys{line-height:1.75}
   }
   .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
-    border-radius:18px;padding:clamp(16px,3vw,30px);max-width:760px;width:100%;margin:auto;
+    border-radius:18px;padding:clamp(14px,2.4vw,26px);max-width:760px;width:100%;margin:auto;flex:none;
     box-shadow:0 22px 60px rgba(0,0,0,.55)}
   .card h2{margin:0 0 6px;font-size:clamp(22px,3.6vw,32px);letter-spacing:.1em}
   .card h3{margin:18px 0 8px;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
@@ -86,7 +98,8 @@
   ul.keys{list-style:none;margin:6px 0;padding:0;color:var(--muted);line-height:1.9;font-size:14px}
   kbd{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-bottom-width:2px;
     border-radius:6px;padding:1px 7px;font-family:inherit;font-size:12.5px;color:var(--ink);white-space:nowrap}
-  .btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;position:sticky;bottom:-14px;
+    padding:12px 0 14px;background:linear-gradient(180deg,transparent,var(--panel) 38%);z-index:2}
   .btn{border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);
     border-radius:12px;padding:11px 18px;font-weight:700;letter-spacing:.04em;transition:transform .08s,background .15s}
   .btn:hover{background:rgba(255,255,255,.15)}
@@ -94,6 +107,7 @@
   .btn.primary{background:linear-gradient(92deg,var(--accent2),var(--accent));border-color:transparent;color:#fff;
     box-shadow:0 8px 26px rgba(30,123,255,.45)}
   .btn.primary:hover{filter:brightness(1.12)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
   .btn[aria-pressed="true"]{background:linear-gradient(92deg,var(--accent2),var(--accent));color:#fff;border-color:transparent}
   .field{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
   .field label{flex:1 1 180px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
@@ -103,6 +117,8 @@
   ol.board li strong{color:var(--ink)}
   ol.board .pts{float:right;font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:700}
   .empty{color:var(--muted);font-size:14px}
+  ol.board li.you{color:var(--ink);background:rgba(53,214,255,.13);border-radius:8px;padding:0 8px;margin-left:-8px}
+  ol.board li.you .pts{color:var(--gold)}
   .countdown{height:8px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin:14px 0 4px}
   .countdown>i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--accent2),var(--accent))}
   .big-count{font-size:15px;color:var(--muted)}
@@ -199,7 +215,7 @@
               <li><kbd>Shift</kbd> or right-click — dash (brief invulnerability)</li>
               <li><kbd>P</kbd> / <kbd>Esc</kbd> pause · <kbd>M</kbd> mute · <kbd>K</kbd> keyboard-only aim</li>
               <li>Keyboard-only: <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> aim, <kbd>Space</kbd> / <kbd>J</kbd> fire</li>
-              <li>Touch: left joystick to move, hold <strong>FIRE</strong> (auto-aims nearest)</li>
+              <li>Touch: left joystick to move, hold <strong>FIRE</strong> (auto-aims the biggest threat)</li>
               <li><strong>Booth / mouse-only</strong> <kbd>B</kbd> — ship follows your cursor,
                   auto-aims the nearest enemy; <strong>hold click</strong> to fire,
                   <strong>double-click</strong> to dash. No keyboard needed at all.</li>
@@ -255,7 +271,7 @@
           </div>
         </div>
         <div class="countdown" aria-hidden="true"><i id="tutBar"></i></div>
-        <p class="big-count">Round starts in <strong id="tutCount">10</strong>s — or jump in now.</p>
+        <p class="big-count">Round starts in <strong id="tutCount">8</strong>s — or jump in now (click anywhere, <kbd>Enter</kbd> or <kbd>Space</kbd>).</p>
         <div class="btnrow">
           <button class="btn primary" id="tutStartBtn" type="button">Start now ⏎</button>
         </div>
@@ -276,7 +292,7 @@
     <section class="overlay" id="pauseOverlay" aria-labelledby="pauseTitle">
       <div class="card">
         <h2 id="pauseTitle">Paused</h2>
-        <p>The clock, the waves and the combo are all frozen.</p>
+        <p>The clock, the waves and the combo are all frozen. <span id="pauseBoothNote"></span></p>
         <div class="btnrow">
           <button class="btn primary" id="resumeBtn" type="button">Resume</button>
           <button class="btn" id="restartBtn" type="button">Restart round</button>
@@ -291,6 +307,9 @@
         <h2 id="overTitle">Round over</h2>
         <p id="overText"></p>
         <div class="stats" id="overStats"></div>
+        <h3>Local leaderboard</h3>
+        <div id="overBoardWrap"></div>
+        <p class="big-count" id="overBoothNote"></p>
         <div class="btnrow">
           <button class="btn primary" id="againBtn" type="button">Run it back (same seed)</button>
           <button class="btn" id="menuBtn" type="button">Menu</button>
@@ -305,7 +324,7 @@
     <button class="btn" id="cbToggle" type="button" aria-pressed="false">◐ Colourblind palette</button>
     <button class="btn" id="rmToggle" type="button" aria-pressed="false">◌ Reduced motion</button>
     <button class="btn" id="soundToggle" type="button" aria-pressed="true">🔊 Sound on</button>
-    <button class="btn" id="pauseBtn" type="button">⏸ Pause</button>
+    <button class="btn" id="pauseBtn" type="button" disabled title="Pause is available during a round">⏸ Pause</button>
     <span class="hint" id="controlHint"><kbd>WASD</kbd> move · mouse aim · <kbd>Shift</kbd> dash · <kbd>P</kbd> pause</span>
   </nav>
 
@@ -347,17 +366,100 @@ function seedFromString(str) {
 }
 
 /** Seed for a calendar day. Accepts a Date, a "YYYY-MM-DD" string, or nothing (today, local time). */
+/** Local calendar date as YYYY-MM-DD (never UTC: the daily challenge and
+ *  leaderboard dates must agree with the player's own calendar day). */
+function localDateString(input) {
+  var d = (input && typeof input.getTime === "function" && !isNaN(input.getTime())) ? input : new Date();
+  var mm = String(d.getMonth() + 1).padStart(2, "0");
+  var dd = String(d.getDate()).padStart(2, "0");
+  return d.getFullYear() + "-" + mm + "-" + dd;
+}
+
 function dailySeed(input) {
-  var iso;
+  var iso = null;
   if (typeof input === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input)) {
-    iso = input;
-  } else {
-    var d = (input instanceof Date && !isNaN(input.getTime())) ? input : new Date();
-    var mm = String(d.getMonth() + 1).padStart(2, "0");
-    var dd = String(d.getDate()).padStart(2, "0");
-    iso = d.getFullYear() + "-" + mm + "-" + dd;
+    // Reject impossible dates (2026-02-31) instead of seeding a phantom day.
+    var parts = input.split("-").map(Number);
+    var probe = new Date(parts[0], parts[1] - 1, parts[2]);
+    if (probe.getFullYear() === parts[0] && probe.getMonth() === parts[1] - 1 &&
+        probe.getDate() === parts[2]) iso = input;
   }
+  if (!iso) iso = localDateString(input);
   return seedFromString("clutch-protocol:" + iso);
+}
+
+/**
+ * Independent RNG streams derived from one run seed. Wave composition /
+ * spawn placement, upgrade offers, combat rolls and cosmetic FX each get
+ * their own stream, so player actions (firing, crits, drops) and particle
+ * effects can never shift the spawns or offers another player sees on the
+ * same seed: same seed => same waves and same upgrade offers, always.
+ */
+function makeRngStreams(seed) {
+  var base = seed >>> 0;
+  return {
+    wave: mulberry32(seedFromString("clutch:wave:" + base)),
+    upgrade: mulberry32(seedFromString("clutch:upgrade:" + base)),
+    combat: mulberry32(seedFromString("clutch:combat:" + base)),
+    fx: mulberry32(seedFromString("clutch:fx:" + base))
+  };
+}
+
+/** Distance from point (px,py) to segment (x1,y1)-(x2,y2). Bullet
+ *  collision uses the swept segment so fast bullets cannot tunnel
+ *  through enemies between frames at low frame rates. */
+function segmentPointDistance(x1, y1, x2, y2, px, py) {
+  var dx = x2 - x1, dy = y2 - y1;
+  var len2 = dx * dx + dy * dy;
+  var t = len2 === 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / len2;
+  t = t < 0 ? 0 : (t > 1 ? 1 : t);
+  var cx = x1 + dx * t - px, cy = y1 + dy * t - py;
+  return Math.hypot(cx, cy);
+}
+
+/** True if segment (x1,y1)-(x2,y2) intersects axis-aligned rect r. */
+function segmentHitsRect(x1, y1, x2, y2, r) {
+  var dx = x2 - x1, dy = y2 - y1, tMin = 0, tMax = 1, t1, t2, tmp;
+  if (Math.abs(dx) < 1e-9) { if (x1 < r.x || x1 > r.x + r.w) return false; }
+  else {
+    t1 = (r.x - x1) / dx; t2 = (r.x + r.w - x1) / dx;
+    if (t1 > t2) { tmp = t1; t1 = t2; t2 = tmp; }
+    tMin = Math.max(tMin, t1); tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+  if (Math.abs(dy) < 1e-9) { if (y1 < r.y || y1 > r.y + r.h) return false; }
+  else {
+    t1 = (r.y - y1) / dy; t2 = (r.y + r.h - y1) / dy;
+    if (t1 > t2) { tmp = t1; t1 = t2; t2 = tmp; }
+    tMin = Math.max(tMin, t1); tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+  return true;
+}
+
+/**
+ * Booth/touch auto-aim target: nearest *hittable* enemy (spawn-telegraph
+ * enemies are skipped — aiming at something bullets pass through wastes
+ * the volley), with shooters weighted as closer than they are because
+ * their bullets are the main threat to a mouse-only player.
+ */
+function pickAutoAimTarget(enemies, px, py) {
+  var best = null, bestScore = Infinity;
+  for (var i = 0; i < enemies.length; i++) {
+    var e = enemies[i];
+    if (!e || e.alive === false || e.dead || (e.spawnIn || 0) > 0) continue;
+    var d = Math.hypot(e.x - px, e.y - py);
+    var score = e.type === "shooter" ? d * 0.55 : d;
+    if (score < bestScore) { bestScore = score; best = e; }
+  }
+  return best;
+}
+
+/** Accuracy as a clamped percentage: piercing bullets can register more
+ *  hits than shots fired, which must never display above 100%. */
+function accuracyPercent(hits, shots) {
+  if (!shots || shots <= 0) return null;
+  return Math.min(100, Math.max(0, Math.round(100 * hits / shots)));
 }
 
 /** Combo chain length -> score multiplier. +0.5 every 5 chain, capped at x5. */
@@ -381,10 +483,11 @@ function scoreForKill(type, combo) {
  */
 function waveConfig(wave) {
   var w = Math.max(1, Math.min(999, Math.floor(Number(wave) || 1)));
-  var total = 5 + w * 2;                                   // 7, 9, 11, 13, ...
-  var tanks    = w >= 4 ? Math.min(1 + Math.floor((w - 4) / 3), 6) : 0;
-  var shooters = w >= 3 ? Math.min(1 + Math.floor((w - 2) / 2), 8) : 0;
-  var strafers = w >= 2 ? Math.min(1 + Math.floor(w / 2), 10) : 0;
+  // Gentle first waves, then real density: 7, 9, 11, 15, 19, 23, 27, ...
+  var total = 5 + w * 2 + Math.max(0, w - 3) * 2;
+  var tanks    = w >= 4 ? Math.min(1 + Math.floor((w - 4) / 2), 6) : 0;
+  var shooters = w >= 3 ? Math.min(1 + Math.floor((w - 2) / 2), 9) : 0;
+  var strafers = w >= 2 ? Math.min(1 + Math.floor(w / 2), 12) : 0;
   var chasers  = Math.max(2, total - tanks - shooters - strafers);
   total = chasers + strafers + shooters + tanks;
   return {
@@ -394,11 +497,11 @@ function waveConfig(wave) {
     strafers: strafers,
     shooters: shooters,
     tanks: tanks,
-    spawnInterval: Math.max(0.30, 0.95 - (w - 1) * 0.07),  // seconds between spawns
-    maxAlive: Math.min(10 + w * 2, 26),
-    hpScale: 1 + (w - 1) * 0.15,
-    speedScale: Math.min(1.55, 1 + (w - 1) * 0.045),
-    damageScale: 1 + (w - 1) * 0.07
+    spawnInterval: Math.max(0.2, 0.62 - (w - 1) * 0.05), // seconds between spawns
+    maxAlive: Math.min(12 + w * 2, 30),
+    hpScale: 1 + (w - 1) * 0.17,
+    speedScale: Math.min(1.8, 1 + Math.max(0, w - 2) * 0.14),
+    damageScale: 1 + Math.max(0, w - 2) * 0.29
   };
 }
 
@@ -418,7 +521,7 @@ function boothSteerVector(px, py, cx, cy) {
 }
 
 /** Base enemy HP mirrored for threat maths (keep in sync with ENEMY_TYPES). */
-var ENEMY_BASE_HP = { chaser: 30, strafer: 26, shooter: 36, tank: 175 };
+var ENEMY_BASE_HP = { chaser: 30, strafer: 26, shooter: 34, tank: 165 };
 
 /**
  * Difficulty summary for a wave: total enemy HP, a unitless threat score
@@ -459,6 +562,7 @@ function qualityTier(avgFrameMs) {
    itself for the next player instead of sitting on a menu forever. */
 var BOOTH_UPGRADE_AUTO_PICK = 25;
 var BOOTH_GAMEOVER_RESET = 45;
+var BOOTH_PAUSE_RESET = 60;
 
 var ClutchLogic = {
   mulberry32: mulberry32,
@@ -470,8 +574,15 @@ var ClutchLogic = {
   boothSteerVector: boothSteerVector,
   waveThreat: waveThreat,
   qualityTier: qualityTier,
+  localDateString: localDateString,
+  makeRngStreams: makeRngStreams,
+  segmentPointDistance: segmentPointDistance,
+  segmentHitsRect: segmentHitsRect,
+  pickAutoAimTarget: pickAutoAimTarget,
+  accuracyPercent: accuracyPercent,
   BOOTH_UPGRADE_AUTO_PICK: BOOTH_UPGRADE_AUTO_PICK,
-  BOOTH_GAMEOVER_RESET: BOOTH_GAMEOVER_RESET
+  BOOTH_GAMEOVER_RESET: BOOTH_GAMEOVER_RESET,
+  BOOTH_PAUSE_RESET: BOOTH_PAUSE_RESET
 };
 var __root = (typeof window !== "undefined") ? window : globalThis;
 __root.ClutchLogic = ClutchLogic;
@@ -495,17 +606,17 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     { x: 448, y: 268, w: 64, h: 64 }
   ];
   var ENEMY_TYPES = {
-    chaser:  { r: 15, hp: 30,  speed: 128, damage: 12, sides: 3 },
-    strafer: { r: 14, hp: 26,  speed: 152, damage: 10, sides: 4 },
-    shooter: { r: 15, hp: 36,  speed: 104, damage: 8,  sides: 5 },
-    tank:    { r: 27, hp: 175, speed: 56,  damage: 24, sides: 6 }
+    chaser:  { r: 15, hp: 30,  speed: 148, damage: 20, sides: 3 },
+    strafer: { r: 14, hp: 26,  speed: 172, damage: 16, sides: 4 },
+    shooter: { r: 15, hp: 34,  speed: 110, damage: 8,  sides: 5 },
+    tank:    { r: 27, hp: 165, speed: 68,  damage: 40, sides: 6 }
   };
   var PALETTES = {
     normal: { player: "#ffffff", playerCore: "#35d6ff", bullet: "#bdf3ff", ebullet: "#ff4d6d",
-              chaser: "#ff4d6d", strafer: "#ff9f1c", shooter: "#c77dff", tank: "#ff3355",
+              chaser: "#ff4d6d", strafer: "#ff9f1c", shooter: "#c77dff", tank: "#d90429",
               pickup: "#37e6a0", grid: "rgba(90,160,255,.10)", wall: "#2f7bff" },
     colourblind: { player: "#ffffff", playerCore: "#0072b2", bullet: "#f0e442", ebullet: "#d55e00",
-              chaser: "#d55e00", strafer: "#e69f00", shooter: "#56b4e9", tank: "#cc79a7",
+              chaser: "#d55e00", strafer: "#e69f00", shooter: "#56b4e9", tank: "#882255",
               pickup: "#009e73", grid: "rgba(120,180,255,.12)", wall: "#56b4e9" }
   };
 
@@ -562,8 +673,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     clean.sort(function (a, b) { return b.score - a.score; });
     return clean.slice(0, 10);
   }
-  function renderBoard() {
-    var wrap = $("boardWrap");
+  function renderBoard(wrapId, highlight) {
+    var wrap = $(wrapId || "boardWrap");
+    if (!wrap) return;
     while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
     var board = loadBoard();
     if (!board.length) {
@@ -575,13 +687,15 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     }
     var ol = document.createElement("ol");
     ol.className = "board";
-    board.forEach(function (e) {
+    board.forEach(function (e, idx) {
       var li = document.createElement("li");
+      if (idx === highlight) { li.className = "you"; li.setAttribute("aria-current", "true"); }
       var name = document.createElement("strong");
       name.textContent = e.name;                       // textContent only — never markup
       var meta = document.createElement("span");
       meta.textContent = " · wave " + e.wave + " · " + (e.mode === "daily" ? "daily" : "free") +
-                         (e.won ? " · CLUTCHED" : "") + (e.date ? " · " + e.date : "");
+                         (e.won ? " · CLUTCHED" : "") + (e.date ? " · " + e.date : "") +
+                         (idx === highlight ? " · this run" : "");
       var pts = document.createElement("span");
       pts.className = "pts";
       pts.textContent = e.score.toLocaleString("en-US");
@@ -611,9 +725,19 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       if (audio.ctx.state === "suspended") audio.ctx.resume();
     } catch (e) { /* audio is optional juice */ }
   }
-  function tone(freq, dur, type, vol, slideTo) {
+  var sfxLast = Object.create(null);
+  function sfxReady(name, minGap) {
+    // Throttle high-frequency effects (shots/hits) so a 16/s fire rate
+    // does not stack dozens of oscillators into a clipping buzz.
+    if (!audio.ctx) return false;
+    var now = audio.ctx.currentTime;
+    if (sfxLast[name] !== undefined && now - sfxLast[name] < minGap) return false;
+    sfxLast[name] = now;
+    return true;
+  }
+  function tone(freq, dur, type, vol, slideTo, delay) {
     if (!settings.sound || !audio.ctx) return;
-    var t = audio.ctx.currentTime;
+    var t = audio.ctx.currentTime + (delay || 0);
     var o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
     o.type = type || "square";
     o.frequency.setValueAtTime(freq, t);
@@ -623,9 +747,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     o.connect(g); g.connect(audio.master);
     o.start(t); o.stop(t + dur + 0.02);
   }
-  function noiseBurst(dur, vol, cutoff) {
+  function noiseBurst(dur, vol, cutoff, delay) {
     if (!settings.sound || !audio.ctx || !audio.noiseBuf) return;
-    var t = audio.ctx.currentTime;
+    var t = audio.ctx.currentTime + (delay || 0);
     var src = audio.ctx.createBufferSource(); src.buffer = audio.noiseBuf;
     var f = audio.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = cutoff || 900;
     var g = audio.ctx.createGain();
@@ -635,21 +759,22 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     src.start(t); src.stop(t + dur + 0.02);
   }
   var sfx = {
-    shoot:   function () { tone(880 + Math.random() * 160, 0.07, "square", 0.045, 320); },
-    eshoot:  function () { tone(300, 0.14, "sawtooth", 0.05, 150); },
-    hit:     function () { tone(520, 0.05, "triangle", 0.06, 380); },
-    kill:    function (big) { noiseBurst(big ? 0.4 : 0.2, big ? 0.3 : 0.16, big ? 600 : 1100);
-                              tone(big ? 140 : 240, big ? 0.35 : 0.18, "triangle", 0.16, 50); },
+    shoot:   function () { if (sfxReady("shoot", 0.045)) tone(880 + Math.random() * 160, 0.07, "square", 0.04, 320); },
+    eshoot:  function () { if (sfxReady("eshoot", 0.09)) tone(300, 0.14, "sawtooth", 0.045, 150); },
+    hit:     function () { if (sfxReady("hit", 0.05)) tone(520, 0.05, "triangle", 0.055, 380); },
+    kill:    function (big) { if (!big && !sfxReady("kill", 0.06)) return;
+                              noiseBurst(big ? 0.4 : 0.2, big ? 0.3 : 0.15, big ? 600 : 1100);
+                              tone(big ? 140 : 240, big ? 0.35 : 0.18, "triangle", 0.15, 50); },
     hurt:    function () { tone(180, 0.22, "sawtooth", 0.16, 70); noiseBurst(0.18, 0.14, 700); },
     dash:    function () { noiseBurst(0.16, 0.1, 2400); },
-    pickup:  function () { tone(660, 0.1, "sine", 0.12); setTimeout(function () { tone(990, 0.14, "sine", 0.12); }, 70); },
+    pickup:  function () { tone(660, 0.1, "sine", 0.12); tone(990, 0.14, "sine", 0.12, null, 0.07); },
     upgrade: function () { [523, 659, 784, 1046].forEach(function (f, i) {
-                             setTimeout(function () { tone(f, 0.16, "triangle", 0.13); }, i * 80); }); },
-    wave:    function () { tone(392, 0.16, "square", 0.09); setTimeout(function () { tone(587, 0.2, "square", 0.09); }, 130); },
+                             tone(f, 0.16, "triangle", 0.13, null, i * 0.08); }); },
+    wave:    function () { tone(392, 0.16, "square", 0.09); tone(587, 0.2, "square", 0.09, null, 0.13); },
     win:     function () { [523, 659, 784, 1046, 1318].forEach(function (f, i) {
-                             setTimeout(function () { tone(f, 0.3, "triangle", 0.14); }, i * 120); }); },
+                             tone(f, 0.3, "triangle", 0.14, null, i * 0.12); }); },
     lose:    function () { [392, 330, 262, 196].forEach(function (f, i) {
-                             setTimeout(function () { tone(f, 0.32, "triangle", 0.14); }, i * 160); }); },
+                             tone(f, 0.32, "triangle", 0.14, null, i * 0.16); }); },
     click:   function () { tone(740, 0.05, "sine", 0.07); }
   };
 
@@ -675,19 +800,19 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   /* ---------------- game state ---------------- */
   var G = {
     state: "menu",            // menu | tutorial | playing | upgrade | paused | over
-    mode: "daily", seed: dailySeed(), rng: mulberry32(dailySeed()),
+    mode: "daily", seed: dailySeed(), rngs: makeRngStreams(dailySeed()),
     timeLeft: ROUND_SECONDS, elapsed: 0, wave: 0, score: 0, kills: 0,
     shots: 0, hits: 0, combo: 0, comboTimer: 0, bestCombo: 0,
-    spawnQueue: [], spawnTimer: 0, waveCfg: null, tutTimer: 10,
+    spawnQueue: [], spawnTimer: 0, waveCfg: null, tutTimer: 8, tutDuration: 8,
     shake: 0, hitStop: 0, damageFlash: 0, saved: false, won: false,
     lastCountdownSecond: 99, boothTimer: 0, dashReadyFlash: 0,
     upgradeChoices: [], upgradeSel: 0
   };
   var player = {
     x: W / 2, y: H / 2 + 120, vx: 0, vy: 0, r: 15, angle: -Math.PI / 2,
-    hp: 100, maxHp: 100, speed: 262, fireRate: 6, damage: 12, bulletSpeed: 640,
+    hp: 100, maxHp: 100, speed: 278, fireRate: 6, damage: 12, bulletSpeed: 640,
     multishot: 1, pierce: 0, critChance: 0, regen: 0, magnet: 70,
-    fireCd: 0, dashCd: 0, dashCdMax: 1.6, dashTime: 0, invuln: 0
+    fireCd: 0, dashCd: 0, dashCdMax: 1.35, dashTime: 0, invuln: 0
   };
   var input = { keys: Object.create(null), mouseX: W / 2, mouseY: 120, mouseDown: false,
                 touchMoveX: 0, touchMoveY: 0, touchActive: false, touchFire: false, dashQueued: false };
@@ -712,6 +837,25 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     });
   }
 
+  /* ---------------- input hygiene ---------------- */
+  function clearInput() {
+    // Held keys/buttons must never leak across state changes (a key
+    // released while an overlay had focus would otherwise stick forever).
+    input.keys = Object.create(null);
+    input.mouseDown = false;
+    input.touchFire = false;
+    input.touchActive = false;
+    input.touchMoveX = 0; input.touchMoveY = 0;
+    input.dashQueued = false;
+  }
+  function syncPauseButton() {
+    var btn = $("pauseBtn");
+    var usable = G.state === "playing" || G.state === "paused";
+    btn.disabled = !usable;
+    btn.textContent = G.state === "paused" ? "▶ Resume" : "⏸ Pause";
+    btn.title = usable ? "Pause / resume the round (P)" : "Pause is available during a round";
+  }
+
   /* ---------------- run setup ---------------- */
   function resetPools() {
     [bullets, ebullets, enemies, particles, floaters, pickups].forEach(function (pool) {
@@ -721,10 +865,10 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   function resetPlayer() {
     player.x = W / 2; player.y = H / 2 + 120; player.vx = 0; player.vy = 0;
     player.angle = -Math.PI / 2;
-    player.maxHp = 100; player.hp = 100; player.speed = 262; player.fireRate = 6;
+    player.maxHp = 100; player.hp = 100; player.speed = 278; player.fireRate = 6;
     player.damage = 12; player.bulletSpeed = 640; player.multishot = 1;
     player.pierce = 0; player.critChance = 0; player.regen = 0; player.magnet = 70;
-    player.fireCd = 0; player.dashCd = 0; player.dashCdMax = 1.6; player.dashTime = 0; player.invuln = 0;
+    player.fireCd = 0; player.dashCd = 0; player.dashCdMax = 1.35; player.dashTime = 0; player.invuln = 0;
   }
   function seedLabel() {
     return (G.mode === "daily" ? "Daily" : "Free") + " seed " +
@@ -740,23 +884,37 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   }
   function startRun(mode, seed) {
     ensureAudio();
-    G.mode = mode; G.seed = seed >>> 0; G.rng = mulberry32(G.seed);
+    G.mode = mode; G.seed = seed >>> 0; G.rngs = makeRngStreams(G.seed);
+    clearInput();
     G.timeLeft = ROUND_SECONDS; G.elapsed = 0; G.wave = 0; G.score = 0; G.kills = 0;
     G.shots = 0; G.hits = 0; G.combo = 0; G.comboTimer = 0; G.bestCombo = 0;
     G.shake = 0; G.hitStop = 0; G.damageFlash = 0; G.saved = false; G.won = false;
     G.lastCountdownSecond = 99; G.boothTimer = 0; G.dashReadyFlash = 0;
     G.spawnQueue = []; G.spawnTimer = 0;
     resetPools(); resetPlayer(); updateSeedChip(); updateHud(true);
-    G.state = "tutorial"; G.tutTimer = settings.boothMode ? 5 : 10;
+    // Briefing friction: first-ever run gets time to read; returning
+    // players and booth visitors get a short countdown they can skip
+    // with any click / Enter / Space.
+    var seenBriefing = false;
+    try { seenBriefing = window.localStorage.getItem("clutchProtocol.briefingSeen") === "1"; } catch (e) {}
+    G.tutDuration = settings.boothMode ? 4 : (seenBriefing ? 4 : 8);
+    G.tutTimer = G.tutDuration;
+    try { window.localStorage.setItem("clutchProtocol.briefingSeen", "1"); } catch (e) {}
+    $("tutCount").textContent = String(G.tutDuration);
+    $("tutBar").style.width = "100%";
+    G.state = "tutorial";
     openOverlay("tutorial");
+    syncPauseButton();
     $("tutStartBtn").focus();
-    announce((mode === "daily" ? "Daily challenge" : "Free play") + " briefing. Round starts in 10 seconds." +
+    announce((mode === "daily" ? "Daily challenge" : "Free play") + " briefing. Round starts in " +
+      G.tutDuration + " seconds." +
       (settings.boothMode ? " Booth mode: steer with the mouse, hold click to fire." : ""));
   }
   function beginRound() {
     if (G.state !== "tutorial") return;
     openOverlay(null);
     G.state = "playing";
+    syncPauseButton();
     nextWave();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
@@ -769,7 +927,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     for (i = 0; i < G.waveCfg.shooters; i++) q.push("shooter");
     for (i = 0; i < G.waveCfg.tanks; i++) q.push("tank");
     for (i = q.length - 1; i > 0; i--) {           // Fisher–Yates with the seeded RNG
-      var j = Math.floor(G.rng() * (i + 1));
+      var j = Math.floor(G.rngs.wave() * (i + 1));
       var tmp = q[i]; q[i] = q[j]; q[j] = tmp;
     }
     G.spawnQueue = q;
@@ -792,21 +950,21 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     var base = ENEMY_TYPES[type], cfg = G.waveCfg;
     var x = W / 2, y = 60, tries = 0;
     do {                                            // edge spawn, away from the player
-      var edge = Math.floor(G.rng() * 4);
-      if (edge === 0) { x = 40 + G.rng() * (W - 80); y = 44; }
-      else if (edge === 1) { x = 40 + G.rng() * (W - 80); y = H - 44; }
-      else if (edge === 2) { x = 44; y = 40 + G.rng() * (H - 80); }
-      else { x = W - 44; y = 40 + G.rng() * (H - 80); }
+      var edge = Math.floor(G.rngs.wave() * 4);
+      if (edge === 0) { x = 40 + G.rngs.wave() * (W - 80); y = 44; }
+      else if (edge === 1) { x = 40 + G.rngs.wave() * (W - 80); y = H - 44; }
+      else if (edge === 2) { x = 44; y = 40 + G.rngs.wave() * (H - 80); }
+      else { x = W - 44; y = 40 + G.rngs.wave() * (H - 80); }
       tries++;
     } while (dist2(x, y, player.x, player.y) < 230 * 230 && tries < 10);
     e.id = nextEnemyId++; e.type = type; e.x = x; e.y = y; e.vx = 0; e.vy = 0;
     e.r = base.r;
     e.maxHp = e.hp = Math.round(base.hp * cfg.hpScale);
-    e.speed = base.speed * cfg.speedScale * (0.9 + G.rng() * 0.2);
+    e.speed = base.speed * cfg.speedScale * (0.9 + G.rngs.wave() * 0.2);
     e.damage = base.damage * cfg.damageScale;
-    e.shootCd = 1.1 + G.rng() * 1.2;
-    e.strafeDir = G.rng() < 0.5 ? -1 : 1;
-    e.phase = G.rng() * Math.PI * 2;
+    e.shootCd = 1.1 + G.rngs.wave() * 1.2;
+    e.strafeDir = G.rngs.wave() < 0.5 ? -1 : 1;
+    e.phase = G.rngs.wave() * Math.PI * 2;
     e.flash = 0; e.contactCd = 0; e.kx = 0; e.ky = 0;
     e.spawnIn = 0.45;   // telegraphed entry: visible, harmless, unhittable
     burst(x, y, palette()[type], settings.reducedMotion ? 3 : 10, 130, 0.35, 2.4);
@@ -818,10 +976,10 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     for (var i = 0; i < count; i++) {
       var p = spawnFrom(particles);
       if (!p) return;
-      var a = Math.random() * Math.PI * 2, s = speed * (0.25 + Math.random() * 0.85);
+      var a = G.rngs.fx() * Math.PI * 2, s = speed * (0.25 + G.rngs.fx() * 0.85);
       p.x = x; p.y = y; p.vx = Math.cos(a) * s; p.vy = Math.sin(a) * s;
-      p.maxLife = p.life = life * (0.5 + Math.random() * 0.8);
-      p.size = size * (0.6 + Math.random() * 0.9);
+      p.maxLife = p.life = life * (0.5 + G.rngs.fx() * 0.8);
+      p.size = size * (0.6 + G.rngs.fx() * 0.9);
       p.color = color;
     }
   }
@@ -843,14 +1001,14 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     for (var i = 0; i < n; i++) {
       var b = spawnFrom(bullets);
       if (!b) return;
-      var spread = n === 1 ? 0 : (i / (n - 1) - 0.5) * 0.24;
-      var a = player.angle + spread + (G.rng() - 0.5) * 0.012;
+      var spread = n === 1 ? 0 : (i / (n - 1) - 0.5) * 0.30;
+      var a = player.angle + spread + (G.rngs.combat() - 0.5) * 0.012;
       b.x = player.x + Math.cos(player.angle) * (player.r + 6);
       b.y = player.y + Math.sin(player.angle) * (player.r + 6);
       b.vx = Math.cos(a) * player.bulletSpeed;
       b.vy = Math.sin(a) * player.bulletSpeed;
       b.r = 4; b.life = 1.15; b.pierce = player.pierce;
-      b.crit = G.rng() < player.critChance;
+      b.crit = G.rngs.combat() < player.critChance;
       b.dmg = player.damage * (b.crit ? 2 : 1);
       b.hits.length = 0;
       G.shots++;
@@ -863,7 +1021,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   function hurtPlayer(amount) {
     if (player.invuln > 0 || player.dashTime > 0 || G.state !== "playing") return;
     player.hp -= amount;
-    player.invuln = 0.55;
+    player.invuln = 0.7;
     G.damageFlash = 0.55;
     G.combo = 0; G.comboTimer = 0;                  // getting hit breaks the chain
     addShake(7); addHitStop(0.045);
@@ -891,9 +1049,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     addShake(big ? 9 : 2.5);
     if (big) addHitStop(0.07);
     sfx.kill(big);
-    if (G.rng() < (big ? 0.85 : 0.09)) {            // repair cross drop (seeded)
+    if (G.rngs.combat() < (big ? 0.85 : 0.09)) {            // repair cross drop (seeded)
       var pk = spawnFrom(pickups);
-      if (pk) { pk.x = e.x; pk.y = e.y; pk.life = 9; pk.phase = G.rng() * 6.28; }
+      if (pk) { pk.x = e.x; pk.y = e.y; pk.life = 9; pk.phase = G.rngs.combat() * 6.28; }
     }
     updateHud(true);
   }
@@ -906,30 +1064,30 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       ok: function () { return player.fireRate < 16; }, apply: function () { player.fireRate *= 1.22; } },
     { id: "multi", icon: "⋔", name: "Split Barrel", desc: "+1 projectile per shot (max 5).",
       ok: function () { return player.multishot < 5; }, apply: function () { player.multishot += 1; } },
-    { id: "pierce", icon: "➤", name: "Lance Rounds", desc: "Bullets pierce +1 enemy (max 4).",
-      ok: function () { return player.pierce < 4; }, apply: function () { player.pierce += 1; } },
-    { id: "speed", icon: "➶", name: "Servo Legs", desc: "+12% move speed, faster dash recharge.",
-      ok: function () { return player.speed < 420; },
-      apply: function () { player.speed *= 1.12; player.dashCdMax = Math.max(1.0, player.dashCdMax * 0.8); } },
-    { id: "hull", icon: "⬢", name: "Reinforced Hull", desc: "+25 max HP and repair 40 now.",
+    { id: "pierce", icon: "➤", name: "Lance Rounds", desc: "Bullets pierce +1 enemy (max 4) and +8% damage.",
+      ok: function () { return player.pierce < 4; }, apply: function () { player.pierce += 1; player.damage *= 1.08; } },
+    { id: "speed", icon: "➶", name: "Servo Legs", desc: "+14% move speed, faster dash recharge, +15 max HP.",
+      ok: function () { return player.speed < 430; },
+      apply: function () { player.speed *= 1.14; player.dashCdMax = Math.max(0.85, player.dashCdMax * 0.75); player.maxHp += 15; player.hp = Math.min(player.maxHp, player.hp + 15); } },
+    { id: "hull", icon: "⬢", name: "Reinforced Hull", desc: "+30 max HP and repair 50 now.",
       ok: function () { return true; },
-      apply: function () { player.maxHp += 25; player.hp = Math.min(player.maxHp, player.hp + 40); } },
-    { id: "crit", icon: "✦", name: "Weakpoint Scanner", desc: "+16% crit chance (crits deal double).",
-      ok: function () { return player.critChance < 0.6; }, apply: function () { player.critChance += 0.16; } },
-    { id: "regen", icon: "✚", name: "Nanobot Weave", desc: "Regenerate +1.4 HP/s; repair crosses drift to you from farther.",
-      ok: function () { return player.regen < 4.5; },
-      apply: function () { player.regen += 1.4; player.magnet += 70; } },
-    { id: "velocity", icon: "→", name: "Rail Coils", desc: "+25% bullet speed/range, +10% damage.",
-      ok: function () { return player.bulletSpeed < 1100; }, apply: function () { player.bulletSpeed *= 1.25; player.damage *= 1.10; } },
-    { id: "repair", icon: "+", name: "Emergency Repair", desc: "Restore 60 HP right now.",
+      apply: function () { player.maxHp += 30; player.hp = Math.min(player.maxHp, player.hp + 50); } },
+    { id: "crit", icon: "✦", name: "Weakpoint Scanner", desc: "+22% crit chance (crits deal double).",
+      ok: function () { return player.critChance < 0.7; }, apply: function () { player.critChance += 0.22; } },
+    { id: "regen", icon: "✚", name: "Nanobot Weave", desc: "Regenerate +1.9 HP/s; repair crosses drift to you from farther.",
+      ok: function () { return player.regen < 5.8; },
+      apply: function () { player.regen += 1.9; player.magnet += 80; } },
+    { id: "velocity", icon: "→", name: "Rail Coils", desc: "+30% bullet speed/range, +18% damage.",
+      ok: function () { return player.bulletSpeed < 1150; }, apply: function () { player.bulletSpeed *= 1.30; player.damage *= 1.18; } },
+    { id: "repair", icon: "+", name: "Emergency Repair", desc: "Restore 70 HP right now.",
       ok: function () { return player.hp < player.maxHp; },
-      apply: function () { player.hp = Math.min(player.maxHp, player.hp + 60); } }
+      apply: function () { player.hp = Math.min(player.maxHp, player.hp + 70); } }
   ];
   function offerUpgrades() {
     var pool = UPGRADES.filter(function (u) { return u.ok(); });
     var picks = [];
     while (picks.length < 3 && pool.length) {
-      var idx = Math.floor(G.rng() * pool.length);
+      var idx = Math.floor(G.rngs.upgrade() * pool.length);
       picks.push(pool.splice(idx, 1)[0]);
     }
     while (picks.length < 3) picks.push(UPGRADES[9]);   // repair always available as filler
@@ -954,6 +1112,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     });
     G.state = "upgrade";
     G.boothTimer = BOOTH_UPGRADE_AUTO_PICK;
+    $("upgradeAutoPick").textContent = settings.boothMode
+      ? "Booth mode: highlighted upgrade auto-picks in " + BOOTH_UPGRADE_AUTO_PICK + "s." : "";
+    clearInput(); syncPauseButton();
     showBanner("WAVE CLEARED");
     openOverlay("upgrade");
     announce("Wave cleared. Choose one of three upgrades with keys 1, 2 or 3.");
@@ -977,6 +1138,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     openOverlay(null);
     G.state = "playing";
     G.boothTimer = 0;
+    clearInput(); syncPauseButton();
     updateHud(true);
     nextWave();
   }
@@ -999,27 +1161,38 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       addShake(13);
       sfx.lose();
     }
+    var callsign = ($("nameInput").value || "").trim().slice(0, 16) || "ACE";
+    var rank = -1;
     if (!G.saved) {
       G.saved = true;
-      var name = ($("nameInput").value || "").trim().slice(0, 16) || "ACE";
+      var entry = { name: callsign, score: G.score, wave: Math.max(1, G.wave), mode: G.mode,
+                    won: won, date: localDateString() };
       var board = loadBoard();
-      board.push({ name: name, score: G.score, wave: Math.max(1, G.wave), mode: G.mode,
-                   won: won, date: new Date().toISOString().slice(0, 10) });
+      board.push(entry);
       board.sort(function (a, b) { return b.score - a.score; });
-      storageSet(BOARD_KEY, board.slice(0, 10));
+      board = board.slice(0, 10);
+      rank = board.indexOf(entry);
+      storageSet(BOARD_KEY, board);
       renderBoard();
     }
     $("overTitle").textContent = won ? "🏆 CLUTCHED — you survived the protocol" : "💥 Protocol failed";
-    $("overText").textContent = won
+    var rankText = rank >= 0
+      ? " " + callsign + " ranks #" + (rank + 1) + " on the local leaderboard (" + localDateString() + ")."
+      : " " + callsign + " did not crack the local top 10 this time (" + localDateString() + ").";
+    $("overText").textContent = (won
       ? "Ninety seconds, " + G.wave + " waves, still standing. Survival bonus banked. " + seedLabel() + "."
-      : "You fell on wave " + G.wave + " with " + formatTime(G.timeLeft) + " left on the clock. " + seedLabel() + ".";
+      : "You fell on wave " + G.wave + " with " + formatTime(G.timeLeft) + " left on the clock. " + seedLabel() + ".")
+      + rankText;
+    var acc = accuracyPercent(G.hits, G.shots);
     var stats = [
       ["Score", G.score.toLocaleString("en-US")],
+      ["Rank", rank >= 0 ? "#" + (rank + 1) + " · " + callsign : "— · " + callsign],
       ["Wave reached", String(Math.max(1, G.wave))],
       ["Kills", String(G.kills)],
       ["Best chain", G.bestCombo + " (×" + comboMultiplier(G.bestCombo).toFixed(1) + ")"],
-      ["Accuracy", G.shots ? Math.round(100 * G.hits / G.shots) + "%" : "—"],
-      ["Hull left", Math.max(0, Math.round(player.hp)) + " / " + player.maxHp]
+      ["Accuracy", acc === null ? "—" : acc + "%"],
+      ["Hull left", Math.max(0, Math.round(player.hp)) + " / " + player.maxHp],
+      ["Date", localDateString()]
     ];
     var wrap = $("overStats");
     while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
@@ -1030,6 +1203,10 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       cell.appendChild(label); cell.appendChild(value);
       wrap.appendChild(cell);
     });
+    renderBoard("overBoardWrap", rank);
+    $("overBoothNote").textContent = settings.boothMode
+      ? "Booth mode: back to the menu for the next player in " + BOOTH_GAMEOVER_RESET + "s." : "";
+    clearInput(); syncPauseButton();
     updateHud(true);
     setTimeout(function () {
       if (G.state === "over") { openOverlay("over"); $("againBtn").focus(); }
@@ -1152,14 +1329,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       var ay = (k["arrowdown"] ? 1 : 0) - (k["arrowup"] ? 1 : 0);
       if (ax || ay) player.angle = Math.atan2(ay, ax);
     } else if (settings.boothMode || input.touchActive) {
-      var best = null, bestD = Infinity;
-      for (var i = 0; i < enemies.length; i++) {
-        if (!enemies[i].alive) continue;
-        var d = dist2(player.x, player.y, enemies[i].x, enemies[i].y);
-        if (d < bestD) { bestD = d; best = enemies[i]; }
-      }
+      var best = pickAutoAimTarget(enemies, player.x, player.y);
       if (best) {
-        var leadT = Math.sqrt(bestD) / player.bulletSpeed * 0.6;   // partial lead (sim-tuned)
+        var leadT = Math.hypot(best.x - player.x, best.y - player.y) / player.bulletSpeed * 0.9;
         player.angle = Math.atan2(best.y + best.vy * leadT - player.y,
                                   best.x + best.vx * leadT - player.x);
       }
@@ -1199,22 +1371,22 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
         var wobble = Math.sin(G.elapsed * 3.2 + e.phase) * 0.55;
         tx = (ux * want + -uy * (e.strafeDir + wobble)) * e.speed;
         ty = (uy * want + ux * (e.strafeDir + wobble)) * e.speed;
-        if (G.rng() < dt * 0.25) e.strafeDir *= -1;
+        if (G.rngs.combat() < dt * 0.25) e.strafeDir *= -1;
       } else if (e.type === "shooter") {
         var keep = d > 300 ? 1 : (d < 230 ? -1 : 0);
         tx = (ux * keep + -uy * e.strafeDir * 0.45) * e.speed;
         ty = (uy * keep + ux * e.strafeDir * 0.45) * e.speed;
         e.shootCd -= dt;
         if (e.shootCd <= 0 && d < 460) {
-          e.shootCd = (1.7 + G.rng() * 0.9) * 1.15;
+          e.shootCd = (1.55 + G.rngs.combat() * 0.8) * 1.1;
           var b = spawnFrom(ebullets);
           if (b) {
-            var lead = clamp(d / 340, 0, 0.8) * 0.55;
+            var lead = clamp(d / 315, 0, 0.8) * 0.55;
             var px = player.x + player.vx * lead, py = player.y + player.vy * lead;
-            var a = Math.atan2(py - e.y, px - e.x) + (G.rng() - 0.5) * 0.07;
+            var a = Math.atan2(py - e.y, px - e.x) + (G.rngs.combat() - 0.5) * 0.07;
             b.x = e.x + Math.cos(a) * (e.r + 4); b.y = e.y + Math.sin(a) * (e.r + 4);
-            b.vx = Math.cos(a) * 340; b.vy = Math.sin(a) * 340;
-            b.r = 5; b.life = 2.4; b.dmg = 10 * G.waveCfg.damageScale;
+            b.vx = Math.cos(a) * 315; b.vy = Math.sin(a) * 315;
+            b.r = 5; b.life = 2.4; b.dmg = 15 * G.waveCfg.damageScale;
             sfx.eshoot();
           }
         }
@@ -1231,7 +1403,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       /* contact damage */
       var rr = e.r + player.r;
       if (d < rr && e.contactCd <= 0) {
-        e.contactCd = 0.8;
+        e.contactCd = 0.6;
         hurtPlayer(Math.round(e.damage));
         e.kx -= ux * 160; e.ky -= uy * 160;
       }
@@ -1239,29 +1411,47 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     /* separation (cheap O(n^2), n is capped) */
     for (i = 0; i < enemies.length; i++) {
       var a = enemies[i];
-      if (!a.alive) continue;
+      if (!a.alive || a.spawnIn > 0) continue;
       for (j = i + 1; j < enemies.length; j++) {
         var b2 = enemies[j];
-        if (!b2.alive) continue;
+        if (!b2.alive || b2.spawnIn > 0) continue;
         var sx = b2.x - a.x, sy = b2.y - a.y;
         var min = a.r + b2.r, d2 = sx * sx + sy * sy;
-        if (d2 > 0.01 && d2 < min * min) {
+        if (d2 < min * min) {
+          if (d2 <= 0.01) {
+            // Exactly coincident (stacked spawns): push apart along a
+            // deterministic per-pair direction instead of never separating.
+            var ang = ((a.id * 31 + b2.id * 17) % 360) * Math.PI / 180;
+            sx = Math.cos(ang); sy = Math.sin(ang); d2 = 1;
+          }
           var dd = Math.sqrt(d2), push = (min - dd) / dd * 0.5;
           a.x -= sx * push; a.y -= sy * push;
           b2.x += sx * push; b2.y += sy * push;
         }
       }
     }
+    for (i = 0; i < enemies.length; i++) {   // separation must not shove anyone into walls
+      if (!enemies[i].alive) continue;
+      collideObstacles(enemies[i]);
+      clampToArena(enemies[i]);
+    }
   }
 
+  function bulletBlocked(x1, y1, x2, y2) {
+    if (x2 < 20 || x2 > W - 20 || y2 < 20 || y2 > H - 20) return true;
+    for (var i = 0; i < OBSTACLES.length; i++) {
+      if (segmentHitsRect(x1, y1, x2, y2, OBSTACLES[i])) return true;
+    }
+    return false;
+  }
   function updateBullets(dt) {
     var i, j;
     for (i = 0; i < bullets.length; i++) {
       var b = bullets[i];
       if (!b.alive) continue;
+      var ox = b.x, oy = b.y;
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-      if (b.life <= 0 || b.x < 20 || b.x > W - 20 || b.y < 20 || b.y > H - 20 ||
-          pointInObstacle(b.x, b.y)) {
+      if (b.life <= 0 || bulletBlocked(ox, oy, b.x, b.y)) {
         if (b.life > 0) burst(b.x, b.y, palette().bullet, 3, 80, 0.15, 1.6);
         b.alive = false; continue;
       }
@@ -1269,7 +1459,8 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
         var e = enemies[j];
         if (!e.alive || e.spawnIn > 0 || b.hits.indexOf(e.id) !== -1) continue;
         var rr = e.r + b.r;
-        if (dist2(b.x, b.y, e.x, e.y) < rr * rr) {
+        if (Math.abs(e.x - b.x) > rr + 40 || Math.abs(e.y - b.y) > rr + 40) continue;
+        if (segmentPointDistance(ox, oy, b.x, b.y, e.x, e.y) < rr) {
           b.hits.push(e.id);
           G.hits++;
           e.hp -= b.dmg;
@@ -1290,11 +1481,10 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     for (i = 0; i < ebullets.length; i++) {
       var eb = ebullets[i];
       if (!eb.alive) continue;
+      var ex = eb.x, ey = eb.y;
       eb.x += eb.vx * dt; eb.y += eb.vy * dt; eb.life -= dt;
-      if (eb.life <= 0 || eb.x < 20 || eb.x > W - 20 || eb.y < 20 || eb.y > H - 20 ||
-          pointInObstacle(eb.x, eb.y)) { eb.alive = false; continue; }
-      var pr = player.r + eb.r;
-      if (dist2(eb.x, eb.y, player.x, player.y) < pr * pr) {
+      if (eb.life <= 0 || bulletBlocked(ex, ey, eb.x, eb.y)) { eb.alive = false; continue; }
+      if (segmentPointDistance(ex, ey, eb.x, eb.y, player.x, player.y) < player.r + eb.r) {
         eb.alive = false;
         hurtPlayer(Math.round(eb.dmg));
       }
@@ -1317,7 +1507,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       var rr = player.r + 14;
       if (d2 < rr * rr) {
         p.alive = false;
-        var healed = Math.min(14, player.maxHp - player.hp);
+        var healed = Math.min(16, player.maxHp - player.hp);
         player.hp += healed;
         G.score += 25;
         floater(player.x, player.y - 30, healed > 0.5 ? "+" + Math.round(healed) + " HP" : "+25",
@@ -1342,7 +1532,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     for (i = 0; i < floaters.length; i++) {
       var f = floaters[i];
       if (!f.alive) continue;
-      f.life -= dt; f.y += f.vy * dt;
+      f.life -= dt; if (!settings.reducedMotion) f.y += f.vy * dt;
       if (f.life <= 0) f.alive = false;
     }
     G.shake *= Math.exp(-7 * dt);
@@ -1355,7 +1545,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     if (G.state === "tutorial") {
       G.tutTimer -= dt;
       $("tutCount").textContent = String(Math.max(0, Math.ceil(G.tutTimer)));
-      $("tutBar").style.width = clamp(100 * G.tutTimer / 10, 0, 100) + "%";
+      $("tutBar").style.width = clamp(100 * G.tutTimer / G.tutDuration, 0, 100) + "%";
       updateFx(dt);
       if (G.tutTimer <= 0) beginRound();
       return;
@@ -1363,11 +1553,18 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     if (G.state !== "playing") {
       updateFx(dt);
       if (settings.boothMode && G.boothTimer > 0 &&
-          (G.state === "upgrade" || G.state === "over")) {
+          (G.state === "upgrade" || G.state === "over" || G.state === "paused")) {
         G.boothTimer -= dt;
+        var secs = Math.max(0, Math.ceil(G.boothTimer));
         if (G.state === "upgrade") {
           $("upgradeAutoPick").textContent =
-            "Booth mode: highlighted upgrade auto-picks in " + Math.max(0, Math.ceil(G.boothTimer)) + "s.";
+            "Booth mode: highlighted upgrade auto-picks in " + secs + "s.";
+        } else if (G.state === "paused") {
+          $("pauseBoothNote").textContent =
+            "Booth mode: returns to the menu in " + secs + "s if left paused.";
+        } else if (G.state === "over") {
+          $("overBoothNote").textContent =
+            "Booth mode: back to the menu for the next player in " + secs + "s.";
         }
         if (G.boothTimer <= 0) {
           if (G.state === "upgrade") chooseUpgrade(G.upgradeSel);
@@ -1418,7 +1615,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   }
 
   /* ---------------- render ---------------- */
-  var viewScale = 1, bgGradient = null, bgCanvas = null, vignetteGradient = null;
+  var viewScale = 1, bgGradient = null, bgCanvas = null, bgScale = 0, vignetteGradient = null;
   var dprCap = 2;
   function resize() {
     var rect = stage.getBoundingClientRect();
@@ -1427,6 +1624,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     canvas.height = Math.max(200, Math.round(rect.height * dpr));
     viewScale = Math.min(canvas.width / W, canvas.height / H);
     bgGradient = null;
+    if (Math.abs(viewScale - bgScale) > 0.05) bgCanvas = null;  // rebuild at new resolution
   }
   function poly(x, y, r, sides, rot) {
     ctx.beginPath();
@@ -1438,9 +1636,12 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     ctx.closePath();
   }
   function buildArenaBackground(pal) {
+    // Prerender at display resolution (HiDPI-crisp), drawn scaled to W x H.
+    bgScale = Math.max(1, Math.min(2.5, viewScale));
     var c = document.createElement("canvas");
-    c.width = W; c.height = H;
+    c.width = Math.round(W * bgScale); c.height = Math.round(H * bgScale);
     var g = c.getContext("2d");
+    g.setTransform(bgScale, 0, 0, bgScale, 0, 0);
     g.strokeStyle = pal.grid; g.lineWidth = 1; g.beginPath();
     for (var gx = 48; gx < W; gx += 48) { g.moveTo(gx, 26); g.lineTo(gx, H - 26); }
     for (var gy = 48; gy < H; gy += 48) { g.moveTo(26, gy); g.lineTo(W - 26, gy); }
@@ -1574,12 +1775,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
         ctx.setLineDash([]);
       }
       if (settings.boothMode && G.state === "playing") {
-        var tgt = null, tgtD = Infinity;
-        for (var ti = 0; ti < enemies.length; ti++) {
-          if (!enemies[ti].alive) continue;
-          var td = dist2(player.x, player.y, enemies[ti].x, enemies[ti].y);
-          if (td < tgtD) { tgtD = td; tgt = enemies[ti]; }
-        }
+        var tgt = pickAutoAimTarget(enemies, player.x, player.y);
         if (tgt) {                       // lock-on ring on the auto-aim target
           ctx.strokeStyle = "rgba(255,209,102,.9)";
           ctx.lineWidth = 2;
@@ -1606,16 +1802,34 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
                 5 + Math.random() * 3, 0, Math.PI * 2);
         ctx.fill();
       }
-      poly(player.x, player.y, player.r + 3, 3, player.angle);
+      // Winged arrow ship — deliberately unlike any enemy silhouette
+      // (chasers are plain triangles), white hull + coloured outline.
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.angle);
+      ctx.beginPath();
+      ctx.moveTo(21, 0);            // nose
+      ctx.lineTo(-6, -7);
+      ctx.lineTo(-16, -17);         // left wing tip
+      ctx.lineTo(-11, -3);
+      ctx.lineTo(-15, 0);           // tail notch
+      ctx.lineTo(-11, 3);
+      ctx.lineTo(-16, 17);          // right wing tip
+      ctx.lineTo(-6, 7);
+      ctx.closePath();
       ctx.fillStyle = pal.player;
       ctx.fill();
       ctx.strokeStyle = pal.playerCore;
       ctx.lineWidth = 2.4;
       ctx.stroke();
-      ctx.beginPath(); ctx.arc(player.x, player.y, 6.5, 0, Math.PI * 2);
-      ctx.fillStyle = pal.playerCore; ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(player.x, player.y, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();              // canopy stripe toward the nose
+      ctx.moveTo(14, 0); ctx.lineTo(-4, -3.4); ctx.lineTo(-4, 3.4);
+      ctx.closePath();
+      ctx.fillStyle = pal.playerCore;
+      ctx.fill();
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(player.x, player.y, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff"; ctx.fill();
       /* dash cooldown ring */
       if (G.dashReadyFlash > 0) {
         ctx.strokeStyle = "rgba(255,209,102," + (G.dashReadyFlash / 0.35 * 0.9).toFixed(3) + ")";
@@ -1715,23 +1929,34 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   function pauseGame() {
     if (G.state !== "playing") return;
     G.state = "paused";
+    G.boothTimer = settings.boothMode ? BOOTH_PAUSE_RESET : 0;
+    $("pauseBoothNote").textContent = settings.boothMode
+      ? "Booth mode: returns to the menu in " + BOOTH_PAUSE_RESET + "s if left paused." : "";
+    clearInput();
     openOverlay("pause");
+    syncPauseButton();
     $("resumeBtn").focus();
     announce("Paused.");
   }
   function resumeGame() {
     if (G.state !== "paused") return;
+    G.boothTimer = 0;
+    clearInput();
     openOverlay(null);
     G.state = "playing";
+    syncPauseButton();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
   function toMenu() {
     G.state = "menu";
+    G.boothTimer = 0;
+    clearInput();
     resetPools(); resetPlayer();
     G.wave = 0; G.score = 0; G.combo = 0; G.timeLeft = ROUND_SECONDS; G.spawnQueue = [];
     G.mode = "daily"; G.seed = dailySeed();
     updateSeedChip(); renderBoard(); updateHud(true);
     openOverlay("menu");
+    syncPauseButton();
   }
 
   /* ---------------- settings UI ---------------- */
@@ -1742,7 +1967,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     $("boothToggle").setAttribute("aria-pressed", String(settings.boothMode));
     $("controlHint").textContent = settings.boothMode
       ? "Booth: move mouse to steer · hold click to fire · double-click dash · B exits"
-      : "WASD move · mouse aim · Shift dash · P pause";
+      : settings.keyboardOnly
+        ? "Keyboard-only: WASD move · arrows aim · Space/J fire · Shift dash · P pause · K exits"
+        : "WASD move · mouse aim · Shift dash · P pause";
     document.body.classList.toggle("reduced-motion", settings.reducedMotion);
     $("kbToggle").setAttribute("aria-pressed", String(settings.keyboardOnly));
     $("cbToggle").setAttribute("aria-pressed", String(settings.colourblind));
@@ -1795,6 +2022,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     startRun("daily", dailySeed());
   });
   $("tutStartBtn").addEventListener("click", beginRound);
+  overlays.tutorial.addEventListener("click", function () {
+    if (G.state === "tutorial") beginRound();   // click anywhere to skip the briefing
+  });
   $("resumeBtn").addEventListener("click", resumeGame);
   $("restartBtn").addEventListener("click", function () { startRun(G.mode, G.seed); });
   $("quitBtn").addEventListener("click", toMenu);
@@ -1806,7 +2036,12 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     var key = ev.key.toLowerCase();
     var inField = ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA");
     if (inField) {
-      if (key === "enter" && G.state === "menu") startRun("daily", dailySeed());
+      if (key === "enter" && G.state === "menu") {
+        // Enter in the seed field means free play with that seed;
+        // Enter in the callsign field starts the daily.
+        if (ev.target.id === "seedInput") $("freeBtn").click();
+        else startRun("daily", dailySeed());
+      }
       return;
     }
     input.keys[key] = true;
@@ -1814,20 +2049,35 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
         (G.state === "playing" || G.state === "upgrade" || G.state === "tutorial")) {
       ev.preventDefault();
     }
+    if (ev.repeat) return;   // held keys must not re-toggle modes or re-fire actions
     if (key === "m") { toggleSetting("sound"); return; }
     if (key === "k") { toggleSetting("keyboardOnly"); return; }
     if (key === "b") { toggleSetting("boothMode"); return; }
-    if (G.state === "tutorial" && (key === "enter" || key === " ")) { beginRound(); return; }
+    if (G.state === "tutorial" && (key === "enter" || key === " ")) {
+      ev.preventDefault(); beginRound(); return;
+    }
     if (G.state === "playing" && (key === "p" || key === "escape")) { pauseGame(); return; }
-    if (G.state === "paused" && (key === "p" || key === "escape" || key === "enter")) { resumeGame(); return; }
+    if (G.state === "paused" && (key === "p" || key === "escape")) { resumeGame(); return; }
+    if (G.state === "paused" && key === "enter" &&
+        (!document.activeElement || document.activeElement === document.body ||
+         document.activeElement.id === "resumeBtn")) {
+      ev.preventDefault(); resumeGame(); return;
+    }
     if (G.state === "upgrade") {
       if (key === "1" || key === "2" || key === "3") chooseUpgrade(Number(key) - 1);
       else if (key === "arrowleft" || key === "a") selectUpgrade(G.upgradeSel - 1);
       else if (key === "arrowright" || key === "d") selectUpgrade(G.upgradeSel + 1);
-      else if (key === "enter" || key === " ") chooseUpgrade(G.upgradeSel);
+      else if (key === "enter" || key === " ") {
+        // preventDefault stops the focused card's native click from
+        // double-choosing a different upgrade than the highlighted one.
+        ev.preventDefault(); chooseUpgrade(G.upgradeSel);
+      }
       return;
     }
-    if (G.state === "over" && key === "enter" && overlays.over.classList.contains("open")) {
+    if (G.state === "over" && key === "enter" && overlays.over.classList.contains("open") &&
+        (!document.activeElement || document.activeElement === document.body ||
+         document.activeElement.id === "againBtn")) {
+      ev.preventDefault();
       startRun(G.mode, G.seed);
     }
   });
@@ -1835,8 +2085,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     input.keys[ev.key.toLowerCase()] = false;
   });
   window.addEventListener("blur", function () {
-    input.keys = Object.create(null);
-    input.mouseDown = false;
+    clearInput();
     if (G.state === "playing") pauseGame();
   });
   document.addEventListener("visibilitychange", function () {
@@ -1849,9 +2098,13 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     input.mouseX = (ev.clientX - rect.left) / rect.width * W;
     input.mouseY = (ev.clientY - rect.top) / rect.height * H;
   }
-  canvas.addEventListener("mousemove", canvasPos);
+  canvas.addEventListener("mousemove", function (ev) {
+    if (ev.pointerType !== "touch") input.touchActive = false;
+    canvasPos(ev);
+  });
   canvas.addEventListener("mousedown", function (ev) {
     ensureAudio();
+    input.touchActive = false;
     canvasPos(ev);
     if (ev.button === 0) input.mouseDown = true;
     if (ev.button === 2) input.dashQueued = true;
@@ -1886,6 +2139,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   function stickEnd() {
     stickId = null;
     input.touchMoveX = 0; input.touchMoveY = 0;
+    if (!input.touchFire) input.touchActive = false;
     knob.style.transform = "translate(-50%,-50%)";
   }
   stick.addEventListener("pointerdown", function (ev) {
@@ -1910,14 +2164,15 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     });
   }
   bindHold($("fireBtn"), function () { input.touchFire = true; },
-                         function () { input.touchFire = false; });
+                         function () {
+                           input.touchFire = false;
+                           if (stickId === null) input.touchActive = false;
+                         });
   bindHold($("dashBtn"), function () { input.dashQueued = true; }, function () {});
 
   /* ---------------- boot ---------------- */
   (function boot() {
-    var today = new Date();
-    var iso = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") +
-              "-" + String(today.getDate()).padStart(2, "0");
+    var iso = localDateString();
     var info = $("dailyInfo");
     info.textContent = "Today (" + iso + ") everyone gets seed " +
       ("00000000" + dailySeed().toString(16)).slice(-8).toUpperCase() +
@@ -1928,6 +2183,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     renderBoard();
     resize();
     updateHud(true);
+    syncPauseButton();
     window.addEventListener("resize", resize);
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(resize).observe(stage);
     requestAnimationFrame(frame);
