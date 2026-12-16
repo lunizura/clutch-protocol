@@ -233,7 +233,7 @@
             <h3>Local leaderboard</h3>
             <div id="boardWrap"></div>
             <h3>Daily challenge</h3>
-            <p id="dailyInfo">Same seed for everyone today — same spawns, same upgrades. Beat your best.</p>
+            <p id="dailyInfo">Same seed for everyone today (local date) — same wave sequence and upgrade offers. Beat your best.</p>
           </div>
         </div>
         <div class="btnrow">
@@ -562,9 +562,9 @@ function qualityTier(avgFrameMs) {
 
 /* Booth self-service timeouts (seconds): an unattended booth must reset
    itself for the next player instead of sitting on a menu forever. */
-var BOOTH_UPGRADE_AUTO_PICK = 25;
-var BOOTH_GAMEOVER_RESET = 45;
-var BOOTH_PAUSE_RESET = 60;
+var BOOTH_UPGRADE_AUTO_PICK = 15;
+var BOOTH_GAMEOVER_RESET = 30;
+var BOOTH_PAUSE_RESET = 45;
 
 var ClutchLogic = {
   mulberry32: mulberry32,
@@ -1175,6 +1175,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       board = board.slice(0, 10);
       rank = board.indexOf(entry);
       storageSet(BOARD_KEY, board);
+      if (settings.boothMode) $("nameInput").value = "";
       renderBoard();
     }
     $("overTitle").textContent = won ? "🏆 CLUTCHED — you survived the protocol" : "💥 Protocol failed";
@@ -2170,7 +2171,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
                            input.touchFire = false;
                            if (stickId === null) input.touchActive = false;
                          });
-  bindHold($("dashBtn"), function () { input.dashQueued = true; }, function () {});
+  bindHold($("dashBtn"), function () { input.dashQueued = true; }, function () { if (stickId === null && !input.touchFire) input.touchActive = false; });
 
   /* ---------------- boot ---------------- */
   (function boot() {

@@ -139,7 +139,7 @@ feature, not a patch:
 - **Readable text** — large type, clear contrast, no information conveyed by
   sound alone; mute is always one key away.
 - **No time pressure in menus** — upgrade choices wait for you (booth
-  mode excepted: it auto-picks after 25 s so an abandoned booth resets);
+  mode excepted: it auto-picks after 15 s so an abandoned booth resets);
   only the arena is on the clock.
 - **Spawn telegraphs** — enemies ring in for 0.45 s before they can hurt
   or be hurt, so nothing ever appears on top of you unfairly.
@@ -151,8 +151,7 @@ feature, not a patch:
 - **Runs from `file://`** — double-click and play, fully offline — and is
   equally at home hosted on **GitHub Pages**.
 - **Seeded RNG streams** (wave / upgrade / combat / FX, derived from one
-  run seed) drive the daily challenge: every player gets identical
-  spawns and upgrade offers for a given date, and firing, crits or
+  run seed) drive the daily challenge: players on the same local date share the same seed and RNG streams, so wave composition and upgrade offers follow the same sequence (exact spawn positions can differ with player position), and firing, crits or
   particle effects can never shift them.
 - **Local storage** keeps the leaderboard (top 10, validated on load) and
   settings on-device; nothing is sent anywhere. The game makes no network
@@ -169,7 +168,7 @@ feature, not a patch:
   [`docs/BALANCE.md`](docs/BALANCE.md)). Screenshots (13 December 2026
   build, see the caption under the gameplay shot above) live in
   [`docs/`](docs/).
-- Designed and built with AI assistance, directed and playtested by a human.
+- Designed and built with AI assistance and directed by a human; balance is bot-simulated and a human booth playtest is still pending (see docs/BALANCE.md).
 - **JetBrains project files**: `.idea/runConfigurations/` (logic tests,
   playtest sim, local server) and `.junie/guidelines.md` are committed so
   the project opens ready to run in WebStorm / IntelliJ IDEA. Honest
