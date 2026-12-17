@@ -190,7 +190,7 @@ const MIRRORED = {
   ebulletSpread: 0.07,           // +/- 0.035 rad
   contactCooldown: 0.6,          // per-enemy contactCd
   contactKnockback: 160,
-  hurtInvuln: 0.7,              // hurtPlayer: invuln = 0.55, combo reset
+  hurtInvuln: 0.7,              // hurtPlayer: invuln = 0.7, combo reset
   playerAccelRate: 14,           // 1-exp(-14*dt)
   dashTime: 0.16, dashCooldown: 1.35, dashSpeedMult: 3.1,
   bulletLife: 1.15, bulletR: 4,

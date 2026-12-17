@@ -58,10 +58,15 @@ as `window.ClutchLogic`:
 - `accuracyPercent` — piercing hits never display above 100%.
 - `dailySeed` / `localDateString` — impossible dates rejected, local
   calendar day (not UTC) for the daily challenge and leaderboard.
+- `sanitizeCallsign` / `sanitizeLeaderboard` — control/bidi stripping, type-safe
+  score validation, date checks, tie-breaking, and top-10 capping.
+- `parseBoothParam` — `?booth` URL parameter parsing.
+- `canvasViewport` / `screenToArena` — DPR-scaled and letterboxed pointer
+  coordinate mapping.
 - Boot regression: evaluating `index.html` against the DOM stubs must
-  not throw.
+  not throw (including with `?booth` and throwing/corrupt `localStorage`).
 
-33 tests total.
+38 tests total.
 
 Assertions check behaviour rather than exact tuned values, so balance
 changes should not break the suite.

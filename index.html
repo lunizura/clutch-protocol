@@ -90,25 +90,25 @@
     border-radius:18px;padding:clamp(14px,2.4vw,26px);max-width:760px;width:100%;margin:auto;flex:none;
     box-shadow:0 22px 60px rgba(0,0,0,.55)}
   .card h2{margin:0 0 6px;font-size:clamp(22px,3.6vw,32px);letter-spacing:.1em}
-  .card h3{margin:18px 0 8px;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .card h3{margin:12px 0 6px;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
   .card p{color:var(--muted);line-height:1.55;margin:6px 0}
   .card p strong,.card li strong{color:var(--ink)}
   .cols{display:grid;grid-template-columns:1.25fr 1fr;gap:8px 28px}
   @media (max-width:680px){.cols{grid-template-columns:1fr}}
-  ul.keys{list-style:none;margin:6px 0;padding:0;color:var(--muted);line-height:1.9;font-size:14px}
+  ul.keys{list-style:none;margin:6px 0;padding:0;color:var(--muted);line-height:1.65;font-size:14px}
   kbd{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-bottom-width:2px;
     border-radius:6px;padding:1px 7px;font-family:inherit;font-size:12.5px;color:var(--ink);white-space:nowrap}
-  .btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;position:sticky;bottom:-14px;
-    padding:12px 0 14px;background:linear-gradient(180deg,transparent,var(--panel) 38%);z-index:2}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
   .btn{border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);
     border-radius:12px;padding:11px 18px;font-weight:700;letter-spacing:.04em;transition:transform .08s,background .15s}
   .btn:hover{background:rgba(255,255,255,.15)}
   body:not(.reduced-motion) .btn:active{transform:scale(.97)}
-  .btn.primary{background:linear-gradient(92deg,var(--accent2),var(--accent));border-color:transparent;color:#fff;
+  .btn.primary{background:linear-gradient(92deg,#0c52cc,#0a76a6);border-color:transparent;color:#fff;
     box-shadow:0 8px 26px rgba(30,123,255,.45)}
   .btn.primary:hover{filter:brightness(1.12)}
   .btn:disabled{opacity:.45;cursor:not-allowed}
-  .btn[aria-pressed="true"]{background:linear-gradient(92deg,var(--accent2),var(--accent));color:#fff;border-color:transparent}
+  .btn[aria-pressed="true"]{background:linear-gradient(92deg,#0c52cc,#0a76a6);color:#fff;border-color:transparent}
+  body.colourblind .btn.primary,body.colourblind .btn[aria-pressed="true"]{background:linear-gradient(92deg,#00578a,#0072b2)}
   .field{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
   .field label{flex:1 1 180px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
   .field input{display:block;width:100%;margin-top:5px;background:rgba(3,10,28,.75);color:var(--ink);
@@ -566,6 +566,79 @@ var BOOTH_UPGRADE_AUTO_PICK = 15;
 var BOOTH_GAMEOVER_RESET = 30;
 var BOOTH_PAUSE_RESET = 45;
 
+/** Sanitise a player callsign: strip control/bidi chars, collapse spaces, max 16 chars, fallback "ACE". */
+function sanitizeCallsign(str) {
+  if (typeof str !== "string") return "ACE";
+  var cleaned = str.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+                   .replace(/\s+/g, " ")
+                   .trim()
+                   .slice(0, 16)
+                   .trim();
+  return cleaned || "ACE";
+}
+
+function compareBoardEntries(a, b) {
+  return (b.score - a.score) || ((b.won ? 1 : 0) - (a.won ? 1 : 0)) || (b.wave - a.wave);
+}
+
+/** Validate, normalise, sort and cap leaderboard entries loaded from storage. */
+function sanitizeLeaderboard(raw) {
+  if (!Array.isArray(raw)) return [];
+  var clean = [];
+  for (var i = 0; i < raw.length && clean.length < 50; i++) {
+    var e = raw[i];
+    if (!e || typeof e !== "object") continue;
+    var score = e.score;
+    if (typeof score !== "number" || !isFinite(score) || score < 0 || score > 10000000) continue;
+    var wave = (typeof e.wave === "number" && isFinite(e.wave)) ? Math.floor(e.wave) : 1;
+    var date = (typeof e.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) ? e.date : "";
+    clean.push({
+      name: sanitizeCallsign(e.name),
+      score: Math.round(score),
+      wave: (wave >= 1 && wave <= 999) ? wave : 1,
+      mode: e.mode === "daily" ? "daily" : "free",
+      won: e.won === true,
+      date: date
+    });
+  }
+  clean.sort(compareBoardEntries);
+  return clean.slice(0, 10);
+}
+
+/** Parse ?booth / ?booth=1 / ?booth=0 from a URL query string. Returns true, false, or null. */
+function parseBoothParam(search) {
+  if (typeof search !== "string" || !search) return null;
+  var m = search.match(/(?:^\?|&)booth(?:=([^&]*))?(?:&|$)/i);
+  if (!m) return null;
+  var val = (m[1] || "").toLowerCase();
+  if (val === "0" || val === "false" || val === "no" || val === "off") return false;
+  return true;
+}
+
+/** Uniform canvas viewport transform (centred if aspect ratios differ). */
+function canvasViewport(canvasW, canvasH, arenaW, arenaH) {
+  var cw = Math.max(1, Number(canvasW) || 1);
+  var ch = Math.max(1, Number(canvasH) || 1);
+  var scale = Math.min(cw / arenaW, ch / arenaH);
+  return {
+    scale: scale,
+    offsetX: (cw - arenaW * scale) / 2,
+    offsetY: (ch - arenaH * scale) / 2
+  };
+}
+
+/** Map client pointer coordinates to logical arena coordinates, accounting for DPR and letterboxing. */
+function screenToArena(clientX, clientY, rect, canvasW, canvasH, arenaW, arenaH) {
+  if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+  var vp = canvasViewport(canvasW, canvasH, arenaW, arenaH);
+  var px = (clientX - rect.left) / rect.width * canvasW;
+  var py = (clientY - rect.top) / rect.height * canvasH;
+  return {
+    x: (px - vp.offsetX) / vp.scale,
+    y: (py - vp.offsetY) / vp.scale
+  };
+}
+
 var ClutchLogic = {
   mulberry32: mulberry32,
   seedFromString: seedFromString,
@@ -582,6 +655,11 @@ var ClutchLogic = {
   segmentHitsRect: segmentHitsRect,
   pickAutoAimTarget: pickAutoAimTarget,
   accuracyPercent: accuracyPercent,
+  sanitizeCallsign: sanitizeCallsign,
+  sanitizeLeaderboard: sanitizeLeaderboard,
+  parseBoothParam: parseBoothParam,
+  canvasViewport: canvasViewport,
+  screenToArena: screenToArena,
   BOOTH_UPGRADE_AUTO_PICK: BOOTH_UPGRADE_AUTO_PICK,
   BOOTH_GAMEOVER_RESET: BOOTH_GAMEOVER_RESET,
   BOOTH_PAUSE_RESET: BOOTH_PAUSE_RESET
@@ -650,30 +728,14 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
         if (typeof raw[k] === "boolean") settings[k] = raw[k];
       });
     }
+    var boothParam = parseBoothParam(window.location && window.location.search);
+    if (boothParam !== null) settings.boothMode = boothParam;
   })();
   if (settings.boothMode) settings.keyboardOnly = false;   // the two aim modes exclude each other
   function saveSettings() { storageSet(SETTINGS_KEY, settings); }
 
   function loadBoard() {
-    var raw = storageGet(BOARD_KEY);
-    if (!Array.isArray(raw)) return [];
-    var clean = [];
-    for (var i = 0; i < raw.length && clean.length < 50; i++) {
-      var e = raw[i];
-      if (!e || typeof e !== "object") continue;
-      var score = Number(e.score), wave = Math.floor(Number(e.wave));
-      if (!isFinite(score) || score < 0 || score > 10000000) continue;
-      clean.push({
-        name: (typeof e.name === "string" && e.name.trim()) ? e.name.trim().slice(0, 16) : "ACE",
-        score: Math.round(score),
-        wave: (isFinite(wave) && wave >= 1 && wave <= 999) ? wave : 1,
-        mode: e.mode === "daily" ? "daily" : "free",
-        won: e.won === true,
-        date: (typeof e.date === "string") ? e.date.slice(0, 10) : ""
-      });
-    }
-    clean.sort(function (a, b) { return b.score - a.score; });
-    return clean.slice(0, 10);
+    return sanitizeLeaderboard(storageGet(BOARD_KEY));
   }
   function renderBoard(wrapId, highlight) {
     var wrap = $(wrapId || "boardWrap");
@@ -724,7 +786,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
         var data = audio.noiseBuf.getChannelData(0);
         for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
-      if (audio.ctx.state === "suspended") audio.ctx.resume();
+      if (audio.ctx.state === "suspended") audio.ctx.resume().catch(function () {});
     } catch (e) { /* audio is optional juice */ }
   }
   var sfxLast = Object.create(null);
@@ -819,6 +881,8 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   var input = { keys: Object.create(null), mouseX: W / 2, mouseY: 120, mouseDown: false,
                 touchMoveX: 0, touchMoveY: 0, touchActive: false, touchFire: false, dashQueued: false };
   var hudCache = Object.create(null);
+  var bannerTimer = 0;
+  var stickId = null, activeMousePointer = null, holdResets = [];
 
   function palette() { return settings.colourblind ? PALETTES.colourblind : PALETTES.normal; }
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -829,8 +893,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     banner.classList.remove("show");
     void banner.offsetWidth;              // restart CSS animation
     banner.classList.add("show");
+    clearTimeout(bannerTimer);
     if (settings.reducedMotion) {
-      setTimeout(function () { banner.classList.remove("show"); }, 1500);
+      bannerTimer = setTimeout(function () { banner.classList.remove("show"); }, 1500);
     }
   }
   function openOverlay(name) {
@@ -849,6 +914,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     input.touchActive = false;
     input.touchMoveX = 0; input.touchMoveY = 0;
     input.dashQueued = false;
+    activeMousePointer = null;
+    if (typeof stickReset === "function") stickReset();
+    for (var i = 0; i < holdResets.length; i++) holdResets[i]();
   }
   function syncPauseButton() {
     var btn = $("pauseBtn");
@@ -888,11 +956,12 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     ensureAudio();
     G.mode = mode; G.seed = seed >>> 0; G.rngs = makeRngStreams(G.seed);
     clearInput();
+    nextEnemyId = 1;
     G.timeLeft = ROUND_SECONDS; G.elapsed = 0; G.wave = 0; G.score = 0; G.kills = 0;
     G.shots = 0; G.hits = 0; G.combo = 0; G.comboTimer = 0; G.bestCombo = 0;
     G.shake = 0; G.hitStop = 0; G.damageFlash = 0; G.saved = false; G.won = false;
     G.lastCountdownSecond = 99; G.boothTimer = 0; G.dashReadyFlash = 0;
-    G.spawnQueue = []; G.spawnTimer = 0;
+    G.spawnQueue = []; G.spawnTimer = 0; G.waveCfg = null; G.upgradeChoices = []; G.upgradeSel = 0;
     resetPools(); resetPlayer(); updateSeedChip(); updateHud(true);
     // Briefing friction: first-ever run gets time to read; returning
     // players and booth visitors get a short countdown they can skip
@@ -1109,11 +1178,12 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       hot.appendChild(kbd);
       btn.appendChild(icon); btn.appendChild(name); btn.appendChild(desc); btn.appendChild(hot);
       btn.addEventListener("click", function () { chooseUpgrade(i); });
-      btn.addEventListener("mouseenter", function () { selectUpgrade(i); });
+      btn.addEventListener("mouseenter", function () { selectUpgrade(i, false); });
+      btn.addEventListener("focus", function () { selectUpgrade(i, false); });
       grid.appendChild(btn);
     });
     G.state = "upgrade";
-    G.boothTimer = BOOTH_UPGRADE_AUTO_PICK;
+    G.boothTimer = settings.boothMode ? BOOTH_UPGRADE_AUTO_PICK : 0;
     $("upgradeAutoPick").textContent = settings.boothMode
       ? "Booth mode: highlighted upgrade auto-picks in " + BOOTH_UPGRADE_AUTO_PICK + "s." : "";
     clearInput(); syncPauseButton();
@@ -1123,12 +1193,13 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     var first = grid.firstElementChild;
     if (first) first.focus();
   }
-  function selectUpgrade(i) {
+  function selectUpgrade(i, moveFocus) {
     G.upgradeSel = clamp(i, 0, G.upgradeChoices.length - 1);
     var grid = $("upgradeGrid");
     for (var j = 0; j < grid.children.length; j++) {
       grid.children[j].classList.toggle("selected", j === G.upgradeSel);
     }
+    if (moveFocus && grid.children[G.upgradeSel]) grid.children[G.upgradeSel].focus();
   }
   function chooseUpgrade(i) {
     if (G.state !== "upgrade" || !G.upgradeChoices[i]) return;
@@ -1149,7 +1220,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   function endRound(won) {
     if (G.state === "over") return;
     G.state = "over"; G.won = won;
-    G.boothTimer = BOOTH_GAMEOVER_RESET;
+    G.boothTimer = settings.boothMode ? BOOTH_GAMEOVER_RESET : 0;
     if (won) {
       var bonus = Math.round(player.hp) * 10 + G.wave * 250;
       G.score += bonus;
@@ -1163,7 +1234,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       addShake(13);
       sfx.lose();
     }
-    var callsign = ($("nameInput").value || "").trim().slice(0, 16) || "ACE";
+    var callsign = sanitizeCallsign($("nameInput").value);
     var rank = -1;
     if (!G.saved) {
       G.saved = true;
@@ -1171,7 +1242,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
                     won: won, date: localDateString() };
       var board = loadBoard();
       board.push(entry);
-      board.sort(function (a, b) { return b.score - a.score; });
+      board.sort(compareBoardEntries);
       board = board.slice(0, 10);
       rank = board.indexOf(entry);
       storageSet(BOARD_KEY, board);
@@ -1345,13 +1416,17 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     }
 
     /* fire */
-    player.fireCd -= dt;
     var wantFire = settings.keyboardOnly
       ? (k[" "] || k["j"])
       : (input.mouseDown || input.touchFire || k["j"]);
-    if (wantFire && player.fireCd <= 0) {
-      firePlayer();
-      player.fireCd = Math.max(player.fireCd + 1 / player.fireRate, 0);
+    if (wantFire) {
+      player.fireCd -= dt;
+      if (player.fireCd <= 0) {
+        firePlayer();
+        player.fireCd = Math.max(player.fireCd + 1 / player.fireRate, 0);
+      }
+    } else {
+      player.fireCd = Math.max(0, player.fireCd - dt);
     }
   }
 
@@ -1405,10 +1480,11 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
 
       /* contact damage */
       var rr = e.r + player.r;
-      if (d < rr && e.contactCd <= 0) {
+      if (d < rr && e.contactCd <= 0 && G.state === "playing") {
         e.contactCd = 0.6;
         hurtPlayer(Math.round(e.damage));
         e.kx -= ux * 160; e.ky -= uy * 160;
+        if (G.state !== "playing") return;
       }
     }
     /* separation (cheap O(n^2), n is capped) */
@@ -1490,6 +1566,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
       if (segmentPointDistance(ex, ey, eb.x, eb.y, player.x, player.y) < player.r + eb.r) {
         eb.alive = false;
         hurtPlayer(Math.round(eb.dmg));
+        if (G.state !== "playing") return;
       }
     }
   }
@@ -1606,7 +1683,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     updatePlayer(dt);
     if (G.state !== "playing") return;        // died during player update
     updateEnemies(dt);
+    if (G.state !== "playing") return;        // died during enemy update
     updateBullets(dt);
+    if (G.state !== "playing") return;        // died during bullet update
     updatePickups(dt);
     updateFx(dt);
     updateHud(false);
@@ -1618,14 +1697,16 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   }
 
   /* ---------------- render ---------------- */
-  var viewScale = 1, bgGradient = null, bgCanvas = null, bgScale = 0, vignetteGradient = null;
+  var viewScale = 1, viewOffsetX = 0, viewOffsetY = 0;
+  var bgGradient = null, bgCanvas = null, bgScale = 0, vignetteGradient = null;
   var dprCap = 2;
   function resize() {
     var rect = stage.getBoundingClientRect();
     var dpr = Math.min(window.devicePixelRatio || 1, dprCap);   // governor-capped DPR
     canvas.width = Math.max(320, Math.round(rect.width * dpr));
     canvas.height = Math.max(200, Math.round(rect.height * dpr));
-    viewScale = Math.min(canvas.width / W, canvas.height / H);
+    var vp = canvasViewport(canvas.width, canvas.height, W, H);
+    viewScale = vp.scale; viewOffsetX = vp.offsetX; viewOffsetY = vp.offsetY;
     bgGradient = null;
     if (Math.abs(viewScale - bgScale) > 0.05) bgCanvas = null;  // rebuild at new resolution
   }
@@ -1669,7 +1750,12 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   }
   function render(now) {
     var pal = palette();
-    ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+    if (viewOffsetX > 0.5 || viewOffsetY > 0.5) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = "#040d24";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.setTransform(viewScale, 0, 0, viewScale, viewOffsetX, viewOffsetY);
     if (!bgGradient) {
       bgGradient = ctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 640);
       bgGradient.addColorStop(0, "#0b2150");
@@ -1932,6 +2018,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   function pauseGame() {
     if (G.state !== "playing") return;
     G.state = "paused";
+    G.hitStop = 0;
     G.boothTimer = settings.boothMode ? BOOTH_PAUSE_RESET : 0;
     $("pauseBoothNote").textContent = settings.boothMode
       ? "Booth mode: returns to the menu in " + BOOTH_PAUSE_RESET + "s if left paused." : "";
@@ -1950,16 +2037,42 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     syncPauseButton();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
+  function updateDailyInfo() {
+    var iso = localDateString();
+    $("dailyInfo").textContent = "Today (" + iso + ") everyone gets seed " +
+      ("00000000" + dailySeed().toString(16)).slice(-8).toUpperCase() +
+      " — identical spawns and upgrade offers. Same seed, pure execution. Beat your best.";
+  }
+  function syncBoothStateUI() {
+    if (G.state === "upgrade") {
+      G.boothTimer = settings.boothMode ? (G.boothTimer > 0 ? G.boothTimer : BOOTH_UPGRADE_AUTO_PICK) : 0;
+      $("upgradeAutoPick").textContent = settings.boothMode
+        ? "Booth mode: highlighted upgrade auto-picks in " + Math.max(0, Math.ceil(G.boothTimer)) + "s." : "";
+    } else if (G.state === "paused") {
+      G.boothTimer = settings.boothMode ? (G.boothTimer > 0 ? G.boothTimer : BOOTH_PAUSE_RESET) : 0;
+      $("pauseBoothNote").textContent = settings.boothMode
+        ? "Booth mode: returns to the menu in " + Math.max(0, Math.ceil(G.boothTimer)) + "s if left paused." : "";
+    } else if (G.state === "over") {
+      G.boothTimer = settings.boothMode ? (G.boothTimer > 0 ? G.boothTimer : BOOTH_GAMEOVER_RESET) : 0;
+      $("overBoothNote").textContent = settings.boothMode
+        ? "Booth mode: back to the menu for the next player in " + Math.max(0, Math.ceil(G.boothTimer)) + "s." : "";
+    }
+  }
   function toMenu() {
     G.state = "menu";
     G.boothTimer = 0;
+    G.hitStop = 0; G.shake = 0; G.damageFlash = 0; G.dashReadyFlash = 0;
+    G.elapsed = 0; G.comboTimer = 0;
+    nextEnemyId = 1;
     clearInput();
+    if (settings.boothMode) $("nameInput").value = "";
     resetPools(); resetPlayer();
     G.wave = 0; G.score = 0; G.combo = 0; G.timeLeft = ROUND_SECONDS; G.spawnQueue = [];
     G.mode = "daily"; G.seed = dailySeed();
-    updateSeedChip(); renderBoard(); updateHud(true);
+    updateDailyInfo(); updateSeedChip(); renderBoard(); updateHud(true);
     openOverlay("menu");
     syncPauseButton();
+    $("dailyBtn").focus();
   }
 
   /* ---------------- settings UI ---------------- */
@@ -1980,7 +2093,11 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     var st = $("soundToggle");
     st.setAttribute("aria-pressed", String(settings.sound));
     st.textContent = settings.sound ? "🔊 Sound on" : "🔇 Muted";
+    if (audio.master && audio.ctx) {
+      audio.master.gain.setValueAtTime(settings.sound ? 0.32 : 0, audio.ctx.currentTime);
+    }
     if (settings.reducedMotion) { G.shake = 0; G.hitStop = 0; }
+    syncBoothStateUI();
     saveSettings();
   }
   function toggleSetting(key) {
@@ -2056,7 +2173,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     if (key === "m") { toggleSetting("sound"); return; }
     if (key === "k") { toggleSetting("keyboardOnly"); return; }
     if (key === "b") { toggleSetting("boothMode"); return; }
-    if (G.state === "tutorial" && (key === "enter" || key === " ")) {
+    if (G.state === "tutorial" && (key === "enter" || key === " ") &&
+        (!document.activeElement || document.activeElement === document.body ||
+         overlays.tutorial.contains(document.activeElement))) {
       ev.preventDefault(); beginRound(); return;
     }
     if (G.state === "playing" && (key === "p" || key === "escape")) { pauseGame(); return; }
@@ -2068,9 +2187,11 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     }
     if (G.state === "upgrade") {
       if (key === "1" || key === "2" || key === "3") chooseUpgrade(Number(key) - 1);
-      else if (key === "arrowleft" || key === "a") selectUpgrade(G.upgradeSel - 1);
-      else if (key === "arrowright" || key === "d") selectUpgrade(G.upgradeSel + 1);
-      else if (key === "enter" || key === " ") {
+      else if (key === "arrowleft" || key === "a") selectUpgrade(G.upgradeSel - 1, true);
+      else if (key === "arrowright" || key === "d") selectUpgrade(G.upgradeSel + 1, true);
+      else if ((key === "enter" || key === " ") &&
+               (!document.activeElement || document.activeElement === document.body ||
+                overlays.upgrade.contains(document.activeElement))) {
         // preventDefault stops the focused card's native click from
         // double-choosing a different upgrade than the highlighted one.
         ev.preventDefault(); chooseUpgrade(G.upgradeSel);
@@ -2092,28 +2213,47 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     if (G.state === "playing") pauseGame();
   });
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden && G.state === "playing") pauseGame();
+    if (document.hidden) {
+      clearInput();
+      if (G.state === "playing") pauseGame();
+    }
   });
 
-  /* ---------------- mouse ---------------- */
+  /* ---------------- mouse / pointer ---------------- */
   function canvasPos(ev) {
-    var rect = canvas.getBoundingClientRect();
-    input.mouseX = (ev.clientX - rect.left) / rect.width * W;
-    input.mouseY = (ev.clientY - rect.top) / rect.height * H;
+    var pos = screenToArena(ev.clientX, ev.clientY, canvas.getBoundingClientRect(),
+                            canvas.width, canvas.height, W, H);
+    if (pos) { input.mouseX = pos.x; input.mouseY = pos.y; }
   }
-  canvas.addEventListener("mousemove", function (ev) {
+  canvas.addEventListener("pointermove", function (ev) {
     if (ev.pointerType !== "touch") input.touchActive = false;
     canvasPos(ev);
   });
-  canvas.addEventListener("mousedown", function (ev) {
+  canvas.addEventListener("pointerdown", function (ev) {
     ensureAudio();
-    input.touchActive = false;
+    if (ev.pointerType === "touch") {
+      if (document.body.classList.contains("touch")) return;
+    } else {
+      input.touchActive = false;
+    }
     canvasPos(ev);
-    if (ev.button === 0) input.mouseDown = true;
+    if (ev.button === 0) {
+      activeMousePointer = ev.pointerId;
+      input.mouseDown = true;
+    }
     if (ev.button === 2) input.dashQueued = true;
   });
-  window.addEventListener("mouseup", function (ev) {
-    if (ev.button === 0) input.mouseDown = false;
+  window.addEventListener("pointerup", function (ev) {
+    if (ev.pointerId === activeMousePointer && ((ev.buttons & 1) === 0 || ev.button === 0)) {
+      activeMousePointer = null;
+      input.mouseDown = false;
+    }
+  });
+  window.addEventListener("pointercancel", function (ev) {
+    if (ev.pointerId === activeMousePointer) {
+      activeMousePointer = null;
+      input.mouseDown = false;
+    }
   });
   canvas.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
   canvas.addEventListener("dblclick", function (ev) {
@@ -2126,12 +2266,12 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   if (("ontouchstart" in window) || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) {
     document.body.classList.add("touch");
   }
-  var stick = $("stick"), knob = $("knob"), stickId = null;
+  var stick = $("stick"), knob = $("knob");
   function stickMove(ev) {
     var rect = stick.getBoundingClientRect();
     var cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
     var dx = ev.clientX - cx, dy = ev.clientY - cy;
-    var max = rect.width / 2 - 8;
+    var max = Math.max(1, rect.width / 2 - 8);
     var d = Math.hypot(dx, dy);
     if (d > max) { dx = dx / d * max; dy = dy / d * max; }
     knob.style.transform = "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px))";
@@ -2139,14 +2279,23 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
     input.touchMoveX = Math.abs(dx) < dead ? 0 : dx / max;
     input.touchMoveY = Math.abs(dy) < dead ? 0 : dy / max;
   }
-  function stickEnd() {
+  function stickReset() {
     stickId = null;
     input.touchMoveX = 0; input.touchMoveY = 0;
     if (!input.touchFire) input.touchActive = false;
     knob.style.transform = "translate(-50%,-50%)";
   }
+  function stickEnd(ev) {
+    if (ev && ev.pointerId !== undefined && ev.pointerId !== stickId) return;
+    if (stickId === null) return;
+    if (ev && ev.pointerId !== undefined) {
+      try { if (stick.hasPointerCapture && stick.hasPointerCapture(ev.pointerId)) stick.releasePointerCapture(ev.pointerId); } catch (e) {}
+    }
+    stickReset();
+  }
   stick.addEventListener("pointerdown", function (ev) {
     ensureAudio();
+    if (stickId !== null) return;
     stickId = ev.pointerId;
     input.touchActive = true;
     try { stick.setPointerCapture(ev.pointerId); } catch (e) {}
@@ -2158,13 +2307,36 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
   });
   stick.addEventListener("pointerup", stickEnd);
   stick.addEventListener("pointercancel", stickEnd);
+  stick.addEventListener("lostpointercapture", stickEnd);
+  window.addEventListener("pointerup", stickEnd);
+  window.addEventListener("pointercancel", stickEnd);
+
   function bindHold(el, on, off) {
+    var activeId = null;
+    function release(ev) {
+      if (activeId === null) return;
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== activeId) return;
+      if (ev && ev.pointerId !== undefined) {
+        try { if (el.hasPointerCapture && el.hasPointerCapture(ev.pointerId)) el.releasePointerCapture(ev.pointerId); } catch (e) {}
+      }
+      activeId = null;
+      off();
+    }
+    holdResets.push(function () { activeId = null; });
     el.addEventListener("pointerdown", function (ev) {
-      ensureAudio(); input.touchActive = true; on(); ev.preventDefault();
+      ensureAudio();
+      if (activeId !== null) return;
+      activeId = ev.pointerId;
+      input.touchActive = true;
+      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+      on();
+      ev.preventDefault();
     });
-    ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) {
-      el.addEventListener(t, off);
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) {
+      el.addEventListener(t, release);
     });
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
   }
   bindHold($("fireBtn"), function () { input.touchFire = true; },
                          function () {
@@ -2175,11 +2347,7 @@ if (typeof module !== "undefined" && module.exports) { module.exports = ClutchLo
 
   /* ---------------- boot ---------------- */
   (function boot() {
-    var iso = localDateString();
-    var info = $("dailyInfo");
-    info.textContent = "Today (" + iso + ") everyone gets seed " +
-      ("00000000" + dailySeed().toString(16)).slice(-8).toUpperCase() +
-      " — identical spawns and upgrade offers. Same seed, pure execution. Beat your best.";
+    updateDailyInfo();
     G.seed = dailySeed();
     updateSeedChip();
     applySettings();

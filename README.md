@@ -18,7 +18,7 @@ the exact same challenge to argue about.
 > (deadline 12 January 2027, 11:00 PT / 13 January 2027, 02:00 WIB).
 > Everything described below is in the current build and was checked
 > against it on 15 December 2026 (controls, scoring, accessibility
-> toggles, booth mode; 33/33 logic tests passing, balance bot-simulated
+> toggles, booth mode; 38/38 logic tests passing, balance bot-simulated
 > in [`docs/BALANCE.md`](docs/BALANCE.md)). No Cloud9 logos,
 > wordmarks, or trademark assets are used anywhere in this project — the
 > blue/white look is an original design merely inspired by esports booth
@@ -75,7 +75,7 @@ banks a bonus of 10 × remaining HP + 250 × waves reached.
 | Mute | `M` or Sound button | Sound button | `M` | Sound button |
 
 **Booth mode** is the walk-up-and-play mode the category asks for: toggle
-it with `B` or the **Booth / mouse-only** button and the entire loop —
+it with `B`, the **Booth / mouse-only** button, or `?booth` in the URL, and the entire loop —
 menu, briefing, steering, firing, dashing, upgrade picks, pause, restart —
 works with nothing but a mouse. The ship eases toward your cursor (with a
 deadzone so it settles instead of jittering), aim is threat-weighted
@@ -159,10 +159,11 @@ feature, not a patch:
 - **Performance governor** — frame-time EMA trims particles and canvas
   DPR on weak booth hardware; arena background is prerendered, entities
   are pooled, HUD writes are cached.
-- **Tests**: `node --test tests/*.test.mjs` — 33 logic tests (seeded RNG
+- **Tests**: `node --test tests/*.test.mjs` — 38 logic tests (seeded RNG
   streams, daily seed, combo/scoring, wave escalation/threat, booth
   steering, swept bullet collision, auto-aim targeting, quality tiers,
-  and a boot regression test that fails if DOM init throws), no
+  callsign/leaderboard validation, `?booth` param, viewport mapping,
+  and boot regression tests that fail if DOM init throws), no
   dependencies. Balance is bot-simulated headlessly:
   `node tools/playtest-sim.mjs --runs 200` (see
   [`docs/BALANCE.md`](docs/BALANCE.md)). Screenshots (13 December 2026

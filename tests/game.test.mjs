@@ -89,9 +89,10 @@ function makeDummyElement() {
     },
     insertBefore(child) { return child; },
     remove() {},
-    setAttribute() {},
-    getAttribute() { return null; },
-    hasAttribute() { return false; },
+    attrs: Object.create(null),
+    setAttribute(k, v) { target.attrs[k] = String(v); },
+    getAttribute(k) { return k in target.attrs ? target.attrs[k] : null; },
+    hasAttribute(k) { return k in target.attrs; },
     querySelector() { return makeDummyElement(); },
     querySelectorAll() { return []; },
     getBoundingClientRect() {
@@ -130,7 +131,7 @@ function makeDummyElement() {
   });
 }
 
-function loadClutchLogic() {
+function loadClutchLogic(opts = {}) {
   const html = readFileSync(indexPath, 'utf8');
 
   const scripts = [];
@@ -179,7 +180,7 @@ function loadClutchLogic() {
   const sandbox = {
     console,
     document: documentStub,
-    localStorage: storage(),
+    localStorage: opts.localStorage !== undefined ? opts.localStorage : storage(),
     sessionStorage: storage(),
     navigator: {
       userAgent: 'node-test',
@@ -187,7 +188,7 @@ function loadClutchLogic() {
       maxTouchPoints: 0,
       vibrate: () => true,
     },
-    location: { href: 'http://localhost/', search: '', hash: '', pathname: '/' },
+    location: { href: 'http://localhost/', search: opts.search || '', hash: '', pathname: '/' },
     history: { pushState() {}, replaceState() {} },
     innerWidth: 960,
     innerHeight: 540,
@@ -253,6 +254,7 @@ function loadClutchLogic() {
   if (!logic) {
     throw new Error('window.ClutchLogic was not defined after evaluating index.html scripts');
   }
+  if (opts.returnSandbox) return { logic, sandbox, elementsById };
   return logic;
 }
 
@@ -867,4 +869,82 @@ test('localDateString uses the local calendar day', () => {
 test('booth pause reset timeout is booth-friendly', () => {
   assert.ok(ClutchLogic.BOOTH_PAUSE_RESET >= 30);
   assert.ok(ClutchLogic.BOOTH_PAUSE_RESET <= 120);
+});
+
+// ---------------------------------------------------------------------------
+// Regression tests (17 Dec 2026 audit pass)
+// ---------------------------------------------------------------------------
+
+test('sanitizeCallsign strips control/bidi chars, caps length, falls back to ACE', () => {
+  const { sanitizeCallsign } = ClutchLogic;
+  assert.equal(sanitizeCallsign(''), 'ACE');
+  assert.equal(sanitizeCallsign('   \t\n  '), 'ACE');
+  assert.equal(sanitizeCallsign(null), 'ACE');
+  assert.equal(sanitizeCallsign('A\x00B\u202eC\nD'), 'ABCD');
+  assert.equal(sanitizeCallsign('  Pro   Player  '), 'Pro Player');
+  assert.equal(sanitizeCallsign('12345678901234567890'), '1234567890123456');
+});
+
+test('sanitizeLeaderboard rejects coerced non-numbers, bad dates, and breaks ties', () => {
+  const { sanitizeLeaderboard } = ClutchLogic;
+  const board = sanitizeLeaderboard([
+    null,
+    'corrupt',
+    { name: 'NullScore', score: null, wave: 2 },
+    { name: 'EmptyScore', score: '', wave: 2 },
+    { name: 'NaNScore', score: NaN, wave: 2 },
+    { name: 'InfScore', score: Infinity, wave: 2 },
+    { name: 'NegScore', score: -5, wave: 2 },
+    { name: 'HugeScore', score: 99999999, wave: 2 },
+    { name: 'LostTie', score: 1000, wave: 5, won: false, date: 'bad-date' },
+    { name: 'WonTie', score: 1000, wave: 4, won: true, date: '2026-12-17' },
+    { name: 'High\x00Name', score: 2500.4, wave: 3, mode: 'daily', won: false, date: '2026-12-17' },
+  ]);
+  assert.equal(board.length, 3);
+  assert.equal(board[0].name, 'HighName');
+  assert.equal(board[0].score, 2500);
+  assert.equal(board[0].mode, 'daily');
+  assert.equal(board[1].name, 'WonTie');
+  assert.equal(board[1].date, '2026-12-17');
+  assert.equal(board[2].name, 'LostTie');
+  assert.equal(board[2].date, '');
+});
+
+test('parseBoothParam handles ?booth flag variants cleanly', () => {
+  const { parseBoothParam } = ClutchLogic;
+  assert.equal(parseBoothParam(''), null);
+  assert.equal(parseBoothParam('?foo=1'), null);
+  assert.equal(parseBoothParam('?booth'), true);
+  assert.equal(parseBoothParam('?foo=1&booth'), true);
+  assert.equal(parseBoothParam('?booth=1'), true);
+  assert.equal(parseBoothParam('?booth=true'), true);
+  assert.equal(parseBoothParam('?booth=0'), false);
+  assert.equal(parseBoothParam('?booth=false'), false);
+});
+
+test('screenToArena maps DPR-scaled and letterboxed coordinates accurately', () => {
+  const { canvasViewport, screenToArena } = ClutchLogic;
+  const vp = canvasViewport(1000, 600, 960, 600);
+  assert.equal(vp.scale, 1);
+  assert.equal(vp.offsetX, 20);
+  assert.equal(vp.offsetY, 0);
+  const pt = screenToArena(500, 300, { left: 0, top: 0, width: 1000, height: 600 }, 1000, 600, 960, 600);
+  assert.ok(Math.abs(pt.x - 480) < 1e-9);
+  assert.ok(Math.abs(pt.y - 300) < 1e-9);
+  assert.equal(screenToArena(0, 0, { left: 0, top: 0, width: 0, height: 0 }, 960, 600, 960, 600), null);
+});
+
+test('boot: ?booth param and SecurityError / corrupted localStorage do not crash', () => {
+  const throwingStorage = {
+    getItem() { throw new Error('SecurityError'); },
+    setItem() { throw new Error('QuotaExceededError'); },
+  };
+  assert.doesNotThrow(() => loadClutchLogic({ search: '?booth', localStorage: throwingStorage }));
+
+  const corruptStorage = {
+    getItem() { return '{not valid json'; },
+    setItem() {},
+  };
+  const { elementsById } = loadClutchLogic({ search: '?booth=1', localStorage: corruptStorage, returnSandbox: true });
+  assert.equal(elementsById.get('boothToggle').getAttribute('aria-pressed'), 'true');
 });
